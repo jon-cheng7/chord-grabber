@@ -95,6 +95,7 @@ interface Snap {
     why: string;
     sheet: string;
     shift: number;
+    capo: number;
     edits: Edit[];
     order: string[] | null;
     at: number;
@@ -150,8 +151,16 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const lines = parseSheet(s.sheet);
     // the key as written, never as heard with a capo
     const written = sheetKey(s.key, lines, s.capo);
+    // shift is the key as heard, the capo what it adds to the shapes drawn
     let shift = s.shift ?? 0;
     let capo = s.fret ?? 0;
+    // a sheet written for a capo opens on it, sounding where the page says
+    if (s.fret === undefined && s.capo) {
+        capo = s.capo;
+        shift += capo;
+        setFret(s.id, capo);
+        setShift(s.id, shift);
+    }
     let simple = pref<boolean>('cg-simple', false);
     let numbers = pref<boolean>('cg-numbers', false);
     let view = pref<View>('cg-view', 'scroll');
@@ -558,7 +567,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         );
     };
 
-    // capo: same sound, easier shapes; each fret shows the key you'd play in
+    // capo: same shapes, higher sound; each fret shows the key it sounds in
     const capos = el('div', 'cg-keys cg-capos');
     capos.hidden = true;
     const fillCapos = (): void =>
@@ -567,8 +576,13 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                 const pick = button(
                     fret ? String(fret) : 'NONE',
                     () => {
+                        record('Capo');
+                        const next = shift + fret - capo;
+                        shift = Math.abs(next) >= 12 ? next % 12 : next;
                         capo = fret;
                         setFret(s.id, capo);
+                        setShift(s.id, shift);
+                        relink();
                         slideClosed(capos);
                         draw();
                         settle();
@@ -580,7 +594,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                         el(
                             'span',
                             'cg-key-sub',
-                            shiftKey(written, shift - fret),
+                            shiftKey(written, look() + fret),
                         ),
                     );
                 if (fret === capo) pick.classList.add('cg-key-on');
@@ -852,16 +866,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         );
         return [before?.chord ?? null, after?.chord ?? null];
     };
-    /** heard where it sits: the chord before, then it, then the chord after */
-    const inPlace = (before: string | null, after: string | null) => {
-        const around = (c: string | null): void =>
-            playChords(
-                [before && show(before), c, after && show(after)]
-                    .filter((x): x is string => !!x)
-                    .map(sound),
-            );
-        return { hear: (c: string) => around(c), asIs: around };
-    };
+    /** an option on its own */
+    const hear = (c: string): void => playChords([sound(c)]);
     /** the engine's options as the reader sees them */
     const showGroups = (groups: OptionGroup[]): ChoiceGroup[] =>
         groups.map((g) => ({
@@ -928,9 +934,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             const [row, piece] = parseAt(ghost.dataset.at);
             const original = chordAt(v.raw, row, piece);
             if (original) {
-                const [before, after] = neighbours(row, piece);
                 setAt(row, piece, original);
-                inPlace(before, after).hear(show(original));
+                hear(show(original));
             }
             return true;
         }
@@ -939,13 +944,11 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             const [row, piece] = parseAt(plus.dataset.gap);
             const g = gaps.find((x) => x.line === row && x.piece === piece);
             if (!g) return true;
-            const around = inPlace(g.from, g.to);
             openChooser({
                 title: `Passing chord: ${show(g.from)} → ${show(g.to)}`,
                 current: null,
                 groups: showGroups([{ label: 'TRY', options: g.options }]),
-                hear: around.hear,
-                compare: () => around.asIs(null),
+                hear,
                 choose: (c) => setAt(row, piece, store(c)),
             });
             return true;
@@ -960,13 +963,11 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             // a bare word: your own chord only, no suggestions
             const word = node.textContent?.trim();
             if (!word) return false;
-            const around = inPlace(...neighbours(row, piece));
             openChooser({
                 title: `Add a chord on “${word}”`,
                 current: null,
                 groups: [],
-                hear: around.hear,
-                compare: () => around.asIs(null),
+                hear,
                 choose: (c) => setAt(row, piece, store(c)),
             });
             return true;
@@ -977,7 +978,6 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         const here = h.engine.read(id);
         // an added chord stays a passing chord: only passing options
         const [before, after] = neighbours(row, piece);
-        const around = inPlace(before, after);
         const pass =
             original === null && before && after
                 ? h.engine.between(before, after, id)
@@ -999,8 +999,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                     ? [{ label: 'TRY', options: pass.options }]
                     : h.engine.suggest(id, source),
             ),
-            hear: around.hear,
-            compare: () => around.asIs(show(now)),
+            hear,
+            compare: () => hear(show(now)),
             choose: (c) => setAt(row, piece, store(c)),
             follow: (c) => {
                 const chord = store(c);
@@ -1198,6 +1198,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         why,
         sheet: s.sheet,
         shift,
+        capo,
         edits,
         order,
         at: Date.now(),
@@ -1217,10 +1218,14 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         if (to.sheet !== s.sheet) {
             const updated = updateSheet(s.id, to.sheet, to.edits, to.order);
             setShift(s.id, to.shift);
-            if (updated) renderSong(app, { ...updated, shift: to.shift });
+            setFret(s.id, to.capo);
+            if (updated)
+                renderSong(app, { ...updated, shift: to.shift, fret: to.capo });
             return;
         }
         shift = to.shift;
+        capo = to.capo;
+        setFret(s.id, capo);
         edits = to.edits;
         order = to.order;
         setShift(s.id, shift);
@@ -1278,7 +1283,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const relink = (): void => {
         link = '';
         const at = shift;
-        void makeLink(s, at, edits, order).then((made) => {
+        void makeLink(s, at, capo, edits, order).then((made) => {
             if (at === shift) link = made;
         });
     };

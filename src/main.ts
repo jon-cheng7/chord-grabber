@@ -17,6 +17,7 @@ import {
     save,
     setArrangement,
     setEdits,
+    setFret,
     setShift,
     song,
     type Saved,
@@ -135,12 +136,14 @@ function route(): void {
             }
             const saved = save(got.source);
             setShift(saved.id, got.shift);
+            setFret(saved.id, got.fret);
             setEdits(saved.id, got.edits);
             setArrangement(saved.id, got.arrangement);
             history.replaceState(null, '', `#song=${saved.id}`);
             showSong({
                 ...saved,
                 shift: got.shift,
+                fret: got.fret,
                 edits: got.edits,
                 arrangement: got.arrangement,
             });

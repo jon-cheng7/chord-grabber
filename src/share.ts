@@ -6,6 +6,8 @@ import type { SongSource } from './ug.ts';
 export interface Shared {
     source: SongSource;
     shift: number;
+    /** the capo the sender played with */
+    fret: number;
     edits: Edit[];
     arrangement: string[] | null;
 }
@@ -33,6 +35,7 @@ async function unsqueeze(data: string): Promise<string> {
 export async function makeLink(
     song: SongSource,
     shift: number,
+    fret: number,
     edits: readonly Edit[],
     arrangement: readonly string[] | null,
 ): Promise<string> {
@@ -46,6 +49,7 @@ export async function makeLink(
             sheet,
             url,
             shift,
+            fret,
             edits,
             arrangement,
         }),
@@ -101,6 +105,7 @@ export async function readShared(data: string): Promise<Shared | null> {
         const o = JSON.parse(await unsqueeze(data)) as Partial<
             SongSource & {
                 shift: number;
+                fret: number;
                 edits: Edit[];
                 arrangement: string[] | null;
             }
@@ -116,6 +121,7 @@ export async function readShared(data: string): Promise<Shared | null> {
                 url: typeof o.url === 'string' ? o.url : null,
             },
             shift: typeof o.shift === 'number' ? o.shift : 0,
+            fret: typeof o.fret === 'number' ? o.fret : 0,
             edits: Array.isArray(o.edits) ? o.edits : [],
             arrangement: Array.isArray(o.arrangement)
                 ? o.arrangement.map(String)
