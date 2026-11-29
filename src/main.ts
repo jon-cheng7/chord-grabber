@@ -10,7 +10,9 @@ import {
 } from './home.ts';
 import { closeLibrary } from './library.ts';
 import { parseSheet } from './parse.ts';
-import { readShared } from './share.ts';
+import { readGroove } from './groove.ts';
+import { readShared, readSharedSet } from './share.ts';
+import { toast } from './toast.ts';
 import { leave, renderSong, type Place } from './song.ts';
 import {
     markConnected,
@@ -19,7 +21,9 @@ import {
     setArrangement,
     setEdits,
     setFret,
+    setGroove,
     setShift,
+    restoreSet,
     song,
     type Saved,
 } from './store.ts';
@@ -128,6 +132,50 @@ function route(): void {
     leave();
     closeLibrary();
     const hash = location.hash.slice(1);
+    // a set link: every song in it, then the set, opened at its first song
+    if (hash.startsWith('set=')) {
+        void readSharedSet(hash.slice(4)).then((got) => {
+            if (!got || !got.entries.length) {
+                showHome('That set link is broken or cut short.');
+                return;
+            }
+            const ids = got.songs.map((x) => {
+                // only the song itself: the rest is checked on its way in
+                const { title, artist, key, capo, sheet, url } = x;
+                const saved = save({ title, artist, key, capo, sheet, url });
+                setEdits(saved.id, x.edits);
+                setArrangement(saved.id, x.arrangement);
+                if (x.fret !== null) setFret(saved.id, x.fret);
+                const groove = readGroove(x.groove);
+                if (groove) setGroove(saved.id, groove);
+                if (x.mashup) setMashup(saved.id, saved.title, x.mashup);
+                return saved.id;
+            });
+            // the same set opened again is brought up to date, not added twice
+            restoreSet({
+                id: got.id,
+                name: got.name,
+                added: Date.now(),
+                entries: got.entries.map((e) => ({
+                    song: ids[e.i]!,
+                    shift: e.shift,
+                    ...(e.arrangement !== undefined && {
+                        arrangement: e.arrangement,
+                    }),
+                })),
+            });
+            const first = song(ids[got.entries[0]!.i]!);
+            history.replaceState(
+                null,
+                '',
+                first ? `#song=${first.id}&set=${got.id}&at=0` : '#',
+            );
+            if (first) showSong(first, { set: got.id, at: 0 });
+            else showHome();
+            toast(`Saved the set ${got.name}`);
+        });
+        return;
+    }
     // a share link: the song itself, compressed
     if (hash.startsWith('s=')) {
         void readShared(hash.slice(2)).then((got) => {

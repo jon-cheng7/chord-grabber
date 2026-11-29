@@ -5,6 +5,7 @@ import { exportSet, exportSong, importFiles } from './files.ts';
 import { shiftKey } from './music/theory.ts';
 import { parseSheet } from './parse.ts';
 import { sheetKey } from './reharm.ts';
+import { makeSetLink, sendLink } from './share.ts';
 import { sortable } from './sort.ts';
 import {
     addSet,
@@ -432,10 +433,44 @@ export function library(): HTMLElement {
         const c = setOf(id);
         if (!c) return;
         const box = sheet(c.name);
+        // the set as a link, made ahead: the share sheet only opens straight from a tap
+        let link = '';
+        let making = 0;
+        const relink = (): void => {
+            link = '';
+            const now = setOf(id);
+            const mine = ++making;
+            if (now?.entries.length)
+                void makeSetLink(now, song).then((made) => {
+                    if (mine === making) link = made;
+                });
+        };
         const count = (): void => {
             const now = setOf(id);
             box.sub.textContent = plural(now ? inside(now).length : 0, 'song');
+            relink();
         };
+        const share = button(
+            'SHARE',
+            () => {
+                const now = setOf(id);
+                if (!now?.entries.length) {
+                    toast('Add a song first');
+                    return;
+                }
+                if (!link) {
+                    toast('One moment…');
+                    return;
+                }
+                void sendLink(link, `${now.name} · Charts`).then((how) => {
+                    if (how === 'copied') toast('Set link copied');
+                    if (how === 'failed') toast('Couldn’t share');
+                });
+            },
+            'cg-btn cg-btn-small',
+        );
+        share.title = 'A link with every song in the set';
+        box.head.insertBefore(share, box.head.lastChild);
         /** still: redrawn after a drag or a removal, without the rows rising again */
         const fill = (still = false): void => {
             const now = setOf(id);
@@ -553,6 +588,7 @@ export function library(): HTMLElement {
                 const name = input.value.trim();
                 if (name && name !== now.name) {
                     renameSet(id, name);
+                    relink();
                     draw();
                 }
                 box.title.textContent = name || now.name;

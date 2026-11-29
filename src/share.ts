@@ -1,6 +1,7 @@
-// Share links: the whole song, squeezed into the link's hash
+// Share links: the whole song, or a whole set, squeezed into the link's hash. Nothing passes through a server
 
 import type { Edit } from './edits.ts';
+import type { Saved, Setlist } from './store.ts';
 import type { SongSource } from './ug.ts';
 
 export interface Shared {
@@ -68,6 +69,116 @@ export async function makeLink(
         }),
     );
     return `${location.origin}${location.pathname}#s=${data}`;
+}
+
+/** a song as a set link carries it: the sheet and everything done to it */
+export type SetSong = SongSource & {
+    edits: Edit[];
+    arrangement: string[] | null;
+    fret: number | null;
+    groove: unknown;
+    mashup: string[] | null;
+};
+
+export interface SharedSet {
+    id: string;
+    name: string;
+    songs: SetSong[];
+    /** in order: which song, its key there, its own order there */
+    entries: { i: number; shift: number; arrangement?: string[] | null }[];
+}
+
+/** the whole set: each song once, however many times it comes round */
+export async function makeSetLink(
+    set: Setlist,
+    find: (id: string) => Saved | null,
+): Promise<string> {
+    const ids = [...new Set(set.entries.map((e) => e.song))].filter((id) => find(id));
+    const songs = ids.map((id): SetSong => {
+        const s = find(id)!;
+        return {
+            title: s.title,
+            artist: s.artist,
+            key: s.key,
+            capo: s.capo,
+            sheet: s.sheet,
+            url: s.url,
+            edits: s.edits ?? [],
+            arrangement: s.arrangement ?? null,
+            fret: s.fret ?? null,
+            groove: s.groove ?? null,
+            mashup: s.mashup ?? null,
+        };
+    });
+    const data = await squeeze(
+        JSON.stringify({
+            id: set.id,
+            name: set.name,
+            songs,
+            entries: set.entries.flatMap((e) => {
+                const i = ids.indexOf(e.song);
+                if (i < 0) return [];
+                return [
+                    {
+                        i,
+                        shift: e.shift,
+                        ...(e.arrangement !== undefined && {
+                            arrangement: e.arrangement,
+                        }),
+                    },
+                ];
+            }),
+        }),
+    );
+    return `${location.origin}${location.pathname}#set=${data}`;
+}
+
+export async function readSharedSet(data: string): Promise<SharedSet | null> {
+    try {
+        const o = JSON.parse(await unsqueeze(data)) as Record<string, unknown>;
+        if (typeof o.name !== 'string' || !Array.isArray(o.songs)) return null;
+        const songs = o.songs.flatMap((v): SetSong[] => {
+            const x = (v ?? {}) as Record<string, unknown>;
+            if (typeof x.sheet !== 'string') return [];
+            return [
+                {
+                    ...sourceOf(x as Partial<SongSource>, 'Shared song'),
+                    edits: Array.isArray(x.edits) ? (x.edits as Edit[]) : [],
+                    arrangement: Array.isArray(x.arrangement)
+                        ? x.arrangement.map(String)
+                        : null,
+                    fret: typeof x.fret === 'number' ? x.fret : null,
+                    groove: x.groove ?? null,
+                    mashup: Array.isArray(x.mashup) ? x.mashup.map(String) : null,
+                },
+            ];
+        });
+        const entries = (Array.isArray(o.entries) ? o.entries : []).flatMap(
+            (v): SharedSet['entries'] => {
+                const e = (v ?? {}) as Record<string, unknown>;
+                if (typeof e.i !== 'number' || !songs[e.i]) return [];
+                return [
+                    {
+                        i: e.i,
+                        shift: typeof e.shift === 'number' ? e.shift : 0,
+                        ...(Array.isArray(e.arrangement)
+                            ? { arrangement: e.arrangement.map(String) }
+                            : e.arrangement === null
+                              ? { arrangement: null }
+                              : {}),
+                    },
+                ];
+            },
+        );
+        return {
+            id: typeof o.id === 'string' ? o.id : `${Date.now().toString(36)}`,
+            name: o.name,
+            songs,
+            entries,
+        };
+    } catch {
+        return null;
+    }
 }
 
 /** old-style copy: works on plain http where the clipboard API doesn't */

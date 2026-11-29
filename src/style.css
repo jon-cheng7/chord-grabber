@@ -1788,6 +1788,12 @@ body:has(.cg-has-stepbar) .cg-toast {
     border-top: 1px solid var(--cg-line);
 }
 
+/* a set's SHARE sits in its header, beside the close */
+.cg-lib-sheet .cg-chooser-head > .cg-btn-small {
+    flex: none;
+    margin-left: auto;
+}
+
 /* Lyrics editor: the whole screen */
 
 .cg-editor {
