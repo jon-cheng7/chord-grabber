@@ -136,8 +136,12 @@ export function buildView(
     }
     const partial = { raw, origin, occ, lift, blocks };
     const shown = applyEdits(raw, rowEdits(partial, edits, keys));
-    for (const b of blocks)
-        b.sig = JSON.stringify(shown.slice(b.start, b.end));
+    for (const b of blocks) {
+        // the sheet's last block loses the blank under it: blanks at the end don't make it a different copy
+        let end = b.end;
+        while (end > b.start && shown[end - 1]?.kind === 'blank') end--;
+        b.sig = JSON.stringify(shown.slice(b.start, end));
+    }
     return { ...partial, lines: shown };
 }
 

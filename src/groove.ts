@@ -125,7 +125,7 @@ let timer = 0;
 let nextAt = 0;
 let pos = 0;
 /** the ending under way: its step in the bar, and the chord it comes home to */
-let ending: { i: number; home: string } | null = null;
+let ending: { i: number; home: string; then: string } | null = null;
 /** the latest beat scheduled: the grid the next chord lands on */
 let beatAt = 0;
 
@@ -216,8 +216,8 @@ function tick(): void {
                 finish(nextAt, ending.home);
                 return;
             }
-            // halfway: home, but held up by its fourth
-            if (ending.i === Math.floor(len / 2)) chord(`${root(ending.home)}sus4`, nextAt);
+            // halfway: the second chord of the two
+            if (ending.i === Math.floor(len / 2)) chord(ending.then, nextAt);
             play(tokens[ending.i]!, nextAt, ending.i === 0);
             // easing off into the last chord: each step a little longer than the one before
             nextAt += step() * (1 + 0.6 * (ending.i / len) ** 2);
@@ -264,17 +264,29 @@ function finish(at: number, home: string): void {
     for (const p of pad) p.v.stop(at + ring * 0.5);
 }
 
-/** the ending, on the nearest beat: a bar of IV, then home held up by its fourth, slowing into home with its
- *  ninth. false when there's no pattern running to end */
+/** the two chords of each ending's bar, from home: they take turns, one each time a song ends */
+const ENDINGS: ((home: string) => [string, string])[] = [
+    // the plagal "amen": IV, then home held up by its fourth
+    (home) => [
+        `${transposeChord(root(home), 5, false)}${minorOf(home) ? 'madd9' : 'add9'}`,
+        `${root(home)}sus4`,
+    ],
+    // a lift: ♭VI, ♭VII, home
+    (home) => [transposeChord(root(home), 8, true), transposeChord(root(home), 10, true)],
+];
+let turn = 0;
+
+/** the ending, on the nearest beat: a bar of two chords leading home, slowing into home with its ninth.
+ *  false when there's no pattern running to end */
 export function end(home: string): boolean {
     if (!timer || ending || !PATTERNS[groove.pattern].bars) return false;
     const now = clock();
     const beat = 60 / groove.bpm;
     const target = beatAt + Math.round((now - beatAt) / beat) * beat;
     const at = Math.max(target, now + SOON);
-    const four = transposeChord(root(home), 5, false);
-    chord(`${four}${minorOf(home) ? 'madd9' : 'add9'}`, at);
-    ending = { i: 0, home };
+    const [first, then] = ENDINGS[turn++ % ENDINGS.length]!(home);
+    chord(first, at);
+    ending = { i: 0, home, then };
     nextAt = at;
     tick();
     return true;
