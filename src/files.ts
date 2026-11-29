@@ -1,23 +1,32 @@
-// Files: songs and collections out to .json and back in
+// Files: songs and sets out to .json and back in
 
+import { readGroove } from './groove.ts';
 import {
-    collections,
     idFor,
     restore,
-    restoreCollection,
+    restoreSet,
+    sets,
     song,
-    type Collection,
     type Saved,
+    type Setlist,
 } from './store.ts';
 
 const FORMAT = 'charts';
-const VERSION = 1;
+// 2: sets, in order with a key each; 1 had collections, read as sets
+const VERSION = 2;
 
 interface Bundle {
     format: typeof FORMAT;
     version: number;
     songs: Saved[];
-    collections: Collection[];
+    sets: Setlist[];
+}
+
+/** a version 1 file's collection: song ids, nothing else */
+interface OldCollection {
+    id: string;
+    name: string;
+    songs: string[];
 }
 
 const slug = (name: string): string =>
@@ -50,19 +59,25 @@ async function hand(bundle: Bundle, name: string): Promise<void> {
     window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export function exportSong(id: string): Promise<void> {
-    const s = song(id);
-    if (!s) return Promise.resolve();
+/** order: as it's arranged now, a set's own order too */
+export function exportSong(
+    id: string,
+    order?: string[] | null,
+): Promise<void> {
+    const found = song(id);
+    if (!found) return Promise.resolve();
+    const s = order === undefined ? found : { ...found, arrangement: order };
     return hand(
-        { format: FORMAT, version: VERSION, songs: [s], collections: [] },
+        { format: FORMAT, version: VERSION, songs: [s], sets: [] },
         s.title,
     );
 }
 
-export function exportCollection(id: string): Promise<void> {
-    const c = collections().find((x) => x.id === id);
-    if (!c) return Promise.resolve();
-    const list = c.songs
+export function exportSet(id: string): Promise<void> {
+    const set = sets().find((x) => x.id === id);
+    if (!set) return Promise.resolve();
+    const entries = set.entries.filter((e) => song(e.song));
+    const list = [...new Set(entries.map((e) => e.song))]
         .map((x) => song(x))
         .filter((s): s is Saved => s !== null);
     return hand(
@@ -70,9 +85,9 @@ export function exportCollection(id: string): Promise<void> {
             format: FORMAT,
             version: VERSION,
             songs: list,
-            collections: [{ ...c, songs: list.map((s) => s.id) }],
+            sets: [{ ...set, entries }],
         },
-        c.name,
+        set.name,
     );
 }
 
@@ -96,6 +111,8 @@ function readSong(v: unknown): Saved | null {
         url: text(o.url),
         shift: typeof o.shift === 'number' ? o.shift : undefined,
         fret: typeof o.fret === 'number' ? o.fret : undefined,
+        groove: readGroove(o.groove),
+        mashup: Array.isArray(o.mashup) ? o.mashup.map(String) : undefined,
         edits: Array.isArray(o.edits) ? (o.edits as Saved['edits']) : undefined,
         arrangement: Array.isArray(o.arrangement)
             ? (o.arrangement as string[])
@@ -105,17 +122,17 @@ function readSong(v: unknown): Saved | null {
 
 export interface Imported {
     songs: number;
-    collections: number;
+    sets: number;
     /** files that weren't ours */
     skipped: number;
 }
 
 export async function importFiles(files: Iterable<File>): Promise<Imported> {
-    const got: Imported = { songs: 0, collections: 0, skipped: 0 };
+    const got: Imported = { songs: 0, sets: 0, skipped: 0 };
     for (const file of files) {
-        let data: Partial<Bundle>;
+        let data: Partial<Bundle & { collections: OldCollection[] }>;
         try {
-            data = JSON.parse(await file.text()) as Partial<Bundle>;
+            data = JSON.parse(await file.text()) as typeof data;
         } catch {
             got.skipped++;
             continue;
@@ -127,23 +144,47 @@ export async function importFiles(files: Iterable<File>): Promise<Imported> {
         const read = data.songs
             .map(readSong)
             .filter((s): s is Saved => s !== null);
-        // ids are remade from the sheet; collections follow the new ones
+        // ids are remade from the sheet; sets follow the new ones
         const ids = new Map(read.map((s) => [s.id, idFor(s)]));
-        // collections first, so their songs are safe from the 60-song trim
-        for (const c of Array.isArray(data.collections)
-            ? data.collections
-            : []) {
-            if (typeof c?.id !== 'string' || typeof c.name !== 'string')
+        const shiftOf = new Map(read.map((s) => [s.id, s.shift ?? 0]));
+        const found: { id: unknown; name: unknown; entries: unknown[] }[] = [
+            ...(Array.isArray(data.sets) ? data.sets : []),
+            // an old file's collections: each song in its own key
+            ...(Array.isArray(data.collections) ? data.collections : []).map(
+                (c) => ({
+                    id: c?.id,
+                    name: c?.name,
+                    entries: (Array.isArray(c?.songs) ? c.songs : []).map(
+                        (x) => ({ song: x, shift: shiftOf.get(x) ?? 0 }),
+                    ),
+                }),
+            ),
+        ];
+        // sets first, so their songs are safe from the 60-song trim
+        for (const f of found) {
+            if (typeof f?.id !== 'string' || typeof f.name !== 'string')
                 continue;
-            restoreCollection({
-                id: c.id,
-                name: c.name,
-                songs: (Array.isArray(c.songs) ? c.songs : [])
-                    .map((x) => ids.get(x))
-                    .filter((x): x is string => !!x),
-                added: Date.now(),
-            });
-            got.collections++;
+            const entries = (Array.isArray(f.entries) ? f.entries : []).flatMap(
+                (e) => {
+                    const o = (e ?? {}) as Record<string, unknown>;
+                    const id = typeof o.song === 'string' ? ids.get(o.song) : undefined;
+                    if (!id) return [];
+                    const arrangement = Array.isArray(o.arrangement)
+                        ? o.arrangement.map(String)
+                        : o.arrangement === null
+                          ? null
+                          : undefined;
+                    return [
+                        {
+                            song: id,
+                            shift: typeof o.shift === 'number' ? o.shift : 0,
+                            ...(arrangement !== undefined && { arrangement }),
+                        },
+                    ];
+                },
+            );
+            restoreSet({ id: f.id, name: f.name, entries, added: Date.now() });
+            got.sets++;
         }
         for (const s of read.reverse()) restore(s);
         got.songs += read.length;

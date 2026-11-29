@@ -3,14 +3,13 @@
 import { popIn, popOut, slideClosed, slideOpen } from './animate.ts';
 import {
     SOUNDS,
-    holdChord,
     playChords,
     resetVoicing,
     setSound,
-    stopHeld,
     type Sound,
 } from './audio.ts';
-import { findSections } from './arrange.ts';
+import { borrowedSong, findSections, keyIn, sameSections } from './arrange.ts';
+import { borrowable, mashUp } from './mashup.ts';
 import { closeEditor, openEditor, sheetText } from './editor.ts';
 import { closeArranger, openArranger } from './arranger.ts';
 import { closeChooser, openChooser, type ChoiceGroup } from './chooser.ts';
@@ -29,6 +28,21 @@ import { parseSheet, type Line } from './parse.ts';
 import { printSong } from './print.ts';
 import type { MelodyPanel, StylePanel } from './lab/site.ts';
 import { fingers } from './fingers.ts';
+import {
+    BPM_MAX,
+    BPM_MIN,
+    GROOVE,
+    METERS,
+    PATTERNS,
+    end,
+    hold,
+    setGroove,
+    stopGroove,
+    tapTempo,
+    type Groove,
+    type Meter,
+    type Pattern,
+} from './groove.ts';
 import { toast } from './toast.ts';
 import {
     passingGaps,
@@ -43,6 +57,7 @@ import {
     buildView,
     compact,
     type Compact,
+    type Keys,
     type Step,
     type View as SheetView,
 } from './view.ts';
@@ -50,13 +65,25 @@ import { makeLink, sendLink } from './share.ts';
 import {
     pref,
     setArrangement,
+    remove as forget,
+    renameSections,
+    save,
+    setEntryArrangement,
+    setEntrySong,
+    setDetails,
+    setMashup,
+    songs,
+    entryAt,
     setEdits,
+    setEntryShift,
     setFret,
+    setGroove as keepGroove,
     updateSheet,
     setPref,
     setShift,
     setTextSize,
     textSize,
+    song,
     type Saved,
 } from './store.ts';
 import { numberLines, simplifyLines, transposeLines } from './transpose.ts';
@@ -136,10 +163,26 @@ export function leave(): void {
     lock = null;
     leaveSong?.();
     leaveSong = null;
+    leaving?.cancel();
+    leaving = null;
     document.querySelector('.cg-print')?.remove();
 }
 
-export function renderSong(app: HTMLElement, s: Saved): void {
+/** where a song was opened from: a set, and which of its entries */
+export interface Place {
+    set: string;
+    at: number;
+}
+
+// set mode: which way the last song change went, so the next song slides in from that side
+let arriving = 0;
+// the old song fading out, held faded until whatever comes next replaces it
+let leaving: Animation | null = null;
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const still = (): boolean =>
+    matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     leave();
     wanted = true;
     void wake();
@@ -151,15 +194,22 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const lines = parseSheet(s.sheet);
     // the key as written, never as heard with a capo
     const written = sheetKey(s.key, lines, s.capo);
+    // opened from a set: the key is that entry's own, the rest the song's
+    const inSet = place ? entryAt(place.set, place.at, s.id) : null;
     // shift is the key as heard, the capo what it adds to the shapes drawn
-    let shift = s.shift ?? 0;
+    let shift = inSet ? inSet.entry.shift : (s.shift ?? 0);
     let capo = s.fret ?? 0;
+    const keepShift = (to: number): void =>
+        inSet && place
+            ? setEntryShift(place.set, place.at, to)
+            : setShift(s.id, to);
     // a sheet written for a capo opens on it, sounding where the page says
     if (s.fret === undefined && s.capo) {
         capo = s.capo;
         shift += capo;
         setFret(s.id, capo);
-        setShift(s.id, shift);
+        setShift(s.id, (s.shift ?? 0) + capo);
+        if (inSet) keepShift(shift);
     }
     let simple = pref<boolean>('cg-simple', false);
     let numbers = pref<boolean>('cg-numbers', false);
@@ -188,7 +238,23 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     // arrangement: the sheet's sections in your order, null for as written
     const sections = findSections(lines);
     const arrangeable = sections.library.length >= 2;
-    let order: string[] | null = s.arrangement ?? null;
+    // from a set, the entry's own order once it has one: a mashup is made for that set
+    let order: string[] | null =
+        inSet && inSet.entry.arrangement !== undefined
+            ? inSet.entry.arrangement
+            : (s.arrangement ?? null);
+    const keepOrder = (next: string[] | null): void =>
+        inSet && place
+            ? setEntryArrangement(place.set, place.at, next)
+            : setArrangement(s.id, next);
+    const heading = el('h1', 'cg-title', s.title);
+    /** a key change's key by name, n semitones from the song's, and its spelling */
+    const keyed: Keys | undefined = written
+        ? {
+              name: (n) => shiftKey(written, shift + n),
+              flats: (n) => usesFlats(written, n),
+          }
+        : undefined;
     /** arranged and reharmed; repeats written out so each can be reharmed */
     const current = (): SheetView =>
         buildView(
@@ -196,6 +262,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             arrangeable ? sections : null,
             order ?? sections.order,
             edits,
+            keyed,
         );
     // what each chord is doing: worked out only when reharm asks, once per redraw
     let harmony: SheetHarmony | null = null;
@@ -210,13 +277,22 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     // reharm shows the chords as they are, to edit them
     const simpleNow = (): boolean => simple && !reharm;
     const numbersNow = (): boolean => numbers && !reharm && written !== null;
-    const display = (ls: readonly Line[]): readonly Line[] => {
-        const moved = transposeLines(ls, look(), flatsNow());
-        const plain = simpleNow() ? simplifyLines(moved) : moved;
-        return numbersNow() && written
-            ? numberLines(plain, shiftKey(written, look()))
-            : plain;
-    };
+    /** lift: each row's key change, so it's spelt and numbered in its own key */
+    const display = (
+        ls: readonly Line[],
+        lift: readonly number[] = [],
+    ): readonly Line[] =>
+        ls.map((line, r) => {
+            const n = lift[r] ?? 0;
+            const flats = written ? usesFlats(written, look() + n) : false;
+            const moved = transposeLines([line], look(), flats);
+            const plain = simpleNow() ? simplifyLines(moved) : moved;
+            const out =
+                numbersNow() && written
+                    ? numberLines(plain, shiftKey(written, look() + n))
+                    : plain;
+            return out[0] ?? line;
+        });
     /** a chord name as drawn now */
     const drawn = (name: string): string =>
         simpleNow() ? simplifyChord(show(name)) : show(name);
@@ -225,7 +301,10 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         numbersNow() && written
             ? numberChord(drawn(name), shiftKey(written, look()))
             : drawn(name);
-    const shown = (): readonly Line[] => display(current().lines);
+    const shown = (): readonly Line[] => {
+        const v = current();
+        return display(v.lines, v.lift);
+    };
     /** a chord's place as drawn: row:piece */
     const shownAt = (target: Element): string | null =>
         target.closest('.cg-chord')?.closest<HTMLElement>('[data-at]')?.dataset
@@ -236,10 +315,11 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     };
 
     const keyLabel = (): string => {
+        // the key as it is now; only a sheet with no key shows how far it's moved
         const sign = shift > 0 ? '+' : '−';
         const offset = shift ? ` ${sign}${Math.abs(shift)}` : '';
         const sounds = written
-            ? `KEY ${shift ? shiftKey(written, shift) : written}${offset}`
+            ? `KEY ${shiftKey(written, shift)}`
             : `KEY${offset || ' —'}`;
         return capo ? `${sounds} · CAPO ${capo}` : sounds;
     };
@@ -251,9 +331,17 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     back.setAttribute('aria-label', 'Back');
     const titles = el('div', 'cg-titles');
     titles.append(
-        el('h1', 'cg-title', s.title),
+        heading,
         el('p', 'cg-artist', s.artist),
     );
+    if (inSet)
+        titles.append(
+            el(
+                'p',
+                'cg-set-place',
+                `${inSet.set.name} · ${place!.at + 1} of ${inSet.set.entries.length}`,
+            ),
+        );
     const playBtn = button(
         '',
         () => (stepping ? stopStep() : startStep()),
@@ -289,7 +377,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                 },
                 {
                     label: 'Export file',
-                    pick: () => void exportSong(s.id),
+                    pick: () => void exportSong(s.id, order),
                 },
                 {
                     label: 'Print',
@@ -297,7 +385,11 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                         // like playback: each section once, the order on top
                         printSong(
                             s,
-                            renderSheet(display(compact(current()).lines)),
+                            renderSheet(
+                                ((c) => display(c.lines, c.lift))(
+                                    compact(current()),
+                                ),
+                            ),
                             keyLabel(),
                             arrangeable
                                 ? `ORDER  ${orderTags().join('  ')}`
@@ -350,7 +442,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             label: 'PLAYBACK',
             items: [
                 {
-                    label: 'Sound',
+                    label: 'Sound and rhythm',
                     pick: () => {
                         fillSounds();
                         only(sounds);
@@ -365,7 +457,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             label: 'SONG',
             items: [
                 {
-                    label: 'Edit lyrics & chords',
+                    label: 'Edit song',
                     pick: () => editSheet(),
                 },
             ],
@@ -447,12 +539,14 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     /** short names in order; * marks a time round that's been reharmed */
     const orderTags = (): string[] => {
         const blocks = current().blocks;
+        const library = sections.library;
         const first = new Map<string, string>();
-        for (const b of blocks) if (!first.has(b.id)) first.set(b.id, b.sig);
+        const at = (b: { id: string; lift: number }): string => `${b.id}|${b.lift}`;
+        for (const b of blocks) if (!first.has(at(b))) first.set(at(b), b.sig);
         return blocks.map((b) => {
-            const short =
-                sections.library.find((x) => x.id === b.id)?.short ?? '?';
-            return first.get(b.id) === b.sig ? short : `${short}*`;
+            if (keyIn(b.id) !== null) return `→${b.key || b.lift}`;
+            const short = library.find((x) => x.id === b.id)?.short ?? '?';
+            return first.get(at(b)) === b.sig ? short : `${short}*`;
         });
     };
     const syncOrder = (playing = -1): void => {
@@ -471,12 +565,37 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             library: sections.library,
             order: order ?? sections.order,
             original: sections.order,
+            // the set's songs first, then the rest saved
+            songs: [
+                ...new Set([
+                    ...(inSet?.set.entries.map((e) => e.song) ?? []),
+                    ...songs().map((x) => x.id),
+                ]),
+            ]
+                .filter((id) => id !== s.id)
+                .flatMap((id) => {
+                    const other = song(id);
+                    // a mashup is a song of its own: never borrowed into another
+                    if (!other || other.mashup) return [];
+                    const k = sheetKey(other.key, parseSheet(other.sheet), other.capo);
+                    return [{ id, title: other.title, key: k }];
+                }),
+            sectionsOf: (id) => {
+                const other = song(id);
+                return other ? borrowable(other) : [];
+            },
+            keyName: (n) =>
+                written ? shiftKey(written, shift + n) : `${n > 0 ? '+' : ''}${n}`,
             done: (next) => {
+                if (next.some((t) => borrowedSong(t))) {
+                    makeMashup(next);
+                    return;
+                }
                 const same = next.join() === sections.order.join();
                 if ((same ? null : next)?.join() === order?.join()) return;
                 record('Arrangement');
                 order = same ? null : next;
-                setArrangement(s.id, order);
+                keepOrder(order);
                 if (stepping) stopStep();
                 draw();
                 relink();
@@ -581,7 +700,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
                         shift = Math.abs(next) >= 12 ? next % 12 : next;
                         capo = fret;
                         setFret(s.id, capo);
-                        setShift(s.id, shift);
+                        keepShift(shift);
                         relink();
                         slideClosed(capos);
                         draw();
@@ -602,29 +721,110 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             }),
         );
 
-    // sounds: a mood each; picking one plays the key's chord in it
-    const sounds = el('div', 'cg-keys cg-sounds');
-    sounds.hidden = true;
-    const fillSounds = (): void =>
-        sounds.replaceChildren(
-            ...(Object.keys(SOUNDS) as Sound[]).map((id) => {
-                const pick = button(
-                    SOUNDS[id].label,
-                    () => {
-                        instrument = id;
-                        setSound(id);
-                        setPref('cg-sound', id);
-                        fillSounds();
-                        if (stepping) go(cursor);
-                        else if (written) playChords([sound(show(written))]);
-                    },
-                    'cg-key',
-                );
-                pick.append(el('span', 'cg-key-sub', SOUNDS[id].mood));
-                if (id === instrument) pick.classList.add('cg-key-on');
-                return pick;
-            }),
+    // groove: the pattern each held chord loops, its time signature and tempo
+    let beat: Groove = s.groove ?? GROOVE;
+    setGroove(beat);
+    const keepBeat = (next: Groove, replay: boolean): void => {
+        beat = next;
+        setGroove(beat);
+        keepGroove(s.id, beat);
+        fillSounds();
+        if (replay && stepping) go(cursor);
+    };
+    const nudge = (by: number): void =>
+        keepBeat(
+            {
+                ...beat,
+                bpm: Math.min(BPM_MAX, Math.max(BPM_MIN, beat.bpm + by)),
+            },
+            false,
         );
+
+    // sound: the instrument, then how playing loops each chord in it
+    const sounds = el('div', 'cg-sound-panel');
+    sounds.hidden = true;
+    /** a row of tiles: label, then its mood or detail under it */
+    const tiles = <T extends string>(
+        cls: string,
+        ids: T[],
+        name: (id: T) => string,
+        sub: ((id: T) => string) | null,
+        on: (id: T) => boolean,
+        pick: (id: T) => void,
+    ): HTMLElement => {
+        const grid = el('div', `cg-keys ${cls}`);
+        for (const id of ids) {
+            const tile = button(name(id), () => pick(id), 'cg-key');
+            if (sub) tile.append(el('span', 'cg-key-sub', sub(id)));
+            if (on(id)) tile.classList.add('cg-key-on');
+            grid.append(tile);
+        }
+        return grid;
+    };
+    const fillSounds = (): void => {
+        const bpm = el('span', 'cg-tempo-bpm');
+        bpm.append(
+            el('b', 'cg-tempo-n', String(beat.bpm)),
+            el('span', 'cg-key-sub', 'BPM'),
+        );
+        const tap = button(
+            'TAP',
+            () => {
+                const next = tapTempo();
+                if (next) keepBeat({ ...beat, bpm: next }, false);
+                tap.classList.remove('cg-tap-hit');
+                void tap.offsetWidth;
+                tap.classList.add('cg-tap-hit');
+            },
+            'cg-key cg-tap',
+        );
+        tap.title = 'Tap on the beat to set the tempo';
+        const tempo = el('div', 'cg-tempo');
+        tempo.append(
+            button('−', () => nudge(-1), 'cg-key cg-tempo-step'),
+            bpm,
+            button('+', () => nudge(1), 'cg-key cg-tempo-step'),
+            tap,
+        );
+        sounds.replaceChildren(
+            el('p', 'cg-panel-label', 'SOUND'),
+            tiles(
+                'cg-sounds',
+                Object.keys(SOUNDS) as Sound[],
+                (id) => SOUNDS[id].label,
+                (id) => SOUNDS[id].mood,
+                (id) => id === instrument,
+                (id) => {
+                    instrument = id;
+                    setSound(id);
+                    setPref('cg-sound', id);
+                    fillSounds();
+                    if (stepping) go(cursor);
+                    else if (written) playChords([sound(show(written))]);
+                },
+            ),
+            el('p', 'cg-panel-label', 'PATTERN · WHILE PLAYING'),
+            tiles(
+                'cg-patterns',
+                Object.keys(PATTERNS) as Pattern[],
+                (id) => PATTERNS[id].label,
+                (id) => PATTERNS[id].about,
+                (id) => id === beat.pattern,
+                (pattern) => keepBeat({ ...beat, pattern }, true),
+            ),
+            el('p', 'cg-panel-label', 'TIME'),
+            tiles(
+                'cg-meters',
+                Object.keys(METERS) as Meter[],
+                (id) => id,
+                null,
+                (id) => id === beat.meter,
+                (meter) => keepBeat({ ...beat, meter }, true),
+            ),
+            el('p', 'cg-panel-label', 'TEMPO'),
+            tempo,
+        );
+    };
     /** one panel under the key at a time */
     const only = (keep: HTMLElement): void => {
         for (const p of [picker, capos, sounds])
@@ -635,16 +835,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const sheet = el('article', 'cg-sheet');
     const pager = el('div', 'cg-pager');
     const count = el('span', 'cg-pager-count');
-    const prev = button(
-        '‹',
-        () => goTo(pageIndex - 1),
-        'cg-icon cg-page-arrow',
-    );
-    const next = button(
-        '›',
-        () => goTo(pageIndex + 1),
-        'cg-icon cg-page-arrow',
-    );
+    const prev = button('‹', () => turn(-1), 'cg-icon cg-page-arrow');
+    const next = button('›', () => turn(1), 'cg-icon cg-page-arrow');
     prev.setAttribute('aria-label', 'Previous page');
     next.setAttribute('aria-label', 'Next page');
     pager.append(prev, count, next);
@@ -661,13 +853,75 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             behavior: smooth ? 'smooth' : 'instant',
         });
         count.textContent = `${pageIndex + 1} / ${pageCount()}`;
-        prev.disabled = pageIndex === 0;
-        next.disabled = pageIndex === pageCount() - 1;
+        prev.disabled = pageIndex === 0 && !around(-1);
+        next.disabled = pageIndex === pageCount() - 1 && !around(1);
     };
+
+    // set mode: the songs either side, a swipe, an arrow key or the cards under the sheet away
+    const around = (by: number): { s: Saved; at: number; key: string | null } | null => {
+        if (!inSet || !place) return null;
+        const at = place.at + by;
+        const e = inSet.set.entries[at];
+        const other = e ? song(e.song) : null;
+        if (!e || !other) return null;
+        const k = sheetKey(other.key, parseSheet(other.sheet), other.capo);
+        return { s: other, at, key: k ? shiftKey(k, e.shift) : null };
+    };
+    const goSong = (by: number): void => {
+        const to = around(by);
+        if (!to || !place) return;
+        const go = (): void => {
+            arriving = by;
+            location.hash = `song=${to.s.id}&set=${place.set}&at=${to.at}`;
+        };
+        if (still()) return go();
+        leaving = app.animate(
+            [
+                { opacity: 1, transform: 'none' },
+                { opacity: 0, transform: `translateX(${-by * 32}px)` },
+            ],
+            { duration: 140, easing: EASE, fill: 'forwards' },
+        );
+        leaving.addEventListener('finish', go);
+    };
+    /** pages first, then the song beyond them */
+    const turn = (by: number): void => {
+        const to = pageIndex + by;
+        if (view === 'pages' && to >= 0 && to < pageCount()) goTo(to);
+        else goSong(by);
+    };
+    const setNav = el('nav', 'cg-set-nav');
+    setNav.setAttribute('aria-label', 'Songs in this set');
+    if (inSet) {
+        const side = (by: number): HTMLElement => {
+            const to = around(by);
+            const word = by < 0 ? '‹ PREVIOUS' : 'NEXT ›';
+            if (!to)
+                return el(
+                    'p',
+                    `cg-set-side cg-set-end`,
+                    by < 0 ? 'START OF SET' : 'END OF SET',
+                );
+            const card = button('', () => goSong(by), 'cg-set-side');
+            card.append(
+                el('span', 'cg-panel-label', word),
+                el('span', 'cg-set-song', to.s.title),
+                el('span', 'cg-key-sub', to.key ? `KEY ${to.key}` : to.s.artist),
+            );
+            return card;
+        };
+        const hint = el('p', 'cg-set-hint');
+        hint.append(
+            el('span', 'cg-set-touch', 'Swipe sideways for the next song'),
+            el('span', 'cg-set-keys', '← → change song'),
+        );
+        setNav.append(side(-1), side(1), hint);
+    } else setNav.hidden = true;
     const layout = (): void => {
         const paged = view === 'pages';
         sheet.classList.toggle('cg-paged', paged);
         pager.hidden = !paged;
+        setNav.hidden = !inSet || paged;
         if (!paged) {
             sheet.style.height = '';
             return;
@@ -690,13 +944,21 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         { passive: true },
     );
     sheet.addEventListener('touchend', (e) => {
-        if (view !== 'pages') return;
         const t = e.changedTouches[0];
         if (!t) return;
         const dx = t.clientX - startX;
         const dy = t.clientY - startY;
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy))
-            goTo(pageIndex + (dx < 0 ? 1 : -1));
+        const by = dx < 0 ? 1 : -1;
+        if (view === 'pages') {
+            if (Math.abs(dx) <= 40 || Math.abs(dx) <= Math.abs(dy)) return;
+            // playing never leaves the song by a swipe
+            if (stepping) goTo(pageIndex + by);
+            else turn(by);
+            return;
+        }
+        // scrolled: a clearly sideways swipe changes song
+        if (!stepping && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5)
+            goSong(by);
     });
     // guitar shapes: hold or rest on a chord, or the panel from the menu
     const shapes = fingers({
@@ -721,6 +983,10 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             tapStep(e.target as Element);
             return;
         }
+        if ((e.target as Element).closest('.cg-keychange')) {
+            openOrder();
+            return;
+        }
         if (reharm && tapReharm(e.target as Element)) return;
         // tapping a chord plays from there
         const at = shownAt(e.target as Element);
@@ -731,8 +997,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         if (view !== 'pages') return;
         // edge taps turn the page too
         const x = e.clientX / innerWidth;
-        if (x > 0.75) goTo(pageIndex + 1);
-        else if (x < 0.25) goTo(pageIndex - 1);
+        if (x > 0.75) turn(1);
+        else if (x < 0.25) turn(-1);
     });
     const keys = (e: KeyboardEvent): void => {
         // a text field keeps its own keys: backspace, space, undo
@@ -760,9 +1026,14 @@ export function renderSong(app: HTMLElement, s: Saved): void {
             } else if (e.key === 'Escape') stopStep();
             return;
         }
-        if (view !== 'pages') return;
-        if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(pageIndex + 1);
-        if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(pageIndex - 1);
+        if (view !== 'pages') {
+            // scrolled: the arrows change song, page keys still scroll
+            if (e.key === 'ArrowRight') goSong(1);
+            if (e.key === 'ArrowLeft') goSong(-1);
+            return;
+        }
+        if (e.key === 'ArrowRight' || e.key === 'PageDown') turn(1);
+        if (e.key === 'ArrowLeft' || e.key === 'PageUp') turn(-1);
     };
     const resize = (): void => layout();
     // pages refit once a panel has finished moving
@@ -776,7 +1047,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         shapes.remove();
         closeArranger();
         closeEditor();
-        stopHeld();
+        stopGroove();
         melody?.remove();
         melody = null;
         styles?.remove();
@@ -797,7 +1068,9 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         shapes.refresh();
         packed = stepping ? compact(current()) : null;
         sheet.replaceChildren(
-            renderSheet(packed ? display(packed.lines) : shown()),
+            renderSheet(
+                packed ? display(packed.lines, packed.lift) : shown(),
+            ),
         );
         sheet.classList.toggle('cg-reharm', reharm);
         syncTools();
@@ -829,6 +1102,9 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         if (line < 0) return list;
         const occ = v.occ[row] ?? 0;
         const original = chordAt(v.raw, row, piece);
+        // under a key change, kept as if there weren't one
+        const n = v.lift[row] ?? 0;
+        const kept = chord && n ? transposeChord(chord, -n, writtenFlats) : chord;
         const here = (e: Edit): boolean => e.line === line && e.piece === piece;
         const rest = list.filter((e) => !(here(e) && e.occ === occ));
         const everyTime = rest.some((e) => here(e) && e.occ === undefined);
@@ -837,8 +1113,8 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         return [
             ...rest,
             original === null
-                ? { line, piece, chord, occ, added: true }
-                : { line, piece, chord, occ },
+                ? { line, piece, chord: kept, occ, added: true }
+                : { line, piece, chord: kept, occ },
         ];
     };
     const setAt = (row: number, piece: number, chord: string | null) =>
@@ -1075,6 +1351,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         button('▶', () => go(cursor + 1), 'cg-icon'),
         button('■', () => stopStep(), 'cg-icon'),
     );
+
     const steps = (): Step[] => packed?.steps ?? [];
     const nodeAt = (row: number, piece: number): Element | null => {
         const node = sheet.querySelector(`[data-at="${row}:${piece}"]`);
@@ -1104,9 +1381,15 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const go = (i: number): void => {
         const list = steps();
         if (!list.length) return;
+        // on past the last chord: the ending, when a pattern's playing
+        const last = list[list.length - 1];
+        if (i >= list.length && cursor === list.length - 1 && last) {
+            if (end(sound(drawn(last.chord)))) nextName.textContent = 'ending';
+            return;
+        }
         cursor = Math.min(list.length - 1, Math.max(0, i));
         const at = list[cursor]!;
-        holdChord(sound(drawn(at.chord)));
+        hold(sound(drawn(at.chord)));
         if (cursor !== tapped) {
             melody?.tap(sound(drawn(at.chord)));
             tapped = cursor;
@@ -1158,7 +1441,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const stopStep = (): void => {
         const at = steps()[cursor];
         stepping = false;
-        stopHeld();
+        stopGroove();
         melody?.end();
         playBtn.innerHTML = PLAY_ICON;
         playBtn.setAttribute('aria-label', 'Play the chords');
@@ -1217,10 +1500,14 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const restore = (to: Snap): void => {
         if (to.sheet !== s.sheet) {
             const updated = updateSheet(s.id, to.sheet, to.edits, to.order);
-            setShift(s.id, to.shift);
+            keepShift(to.shift);
             setFret(s.id, to.capo);
             if (updated)
-                renderSong(app, { ...updated, shift: to.shift, fret: to.capo });
+                renderSong(
+                    app,
+                    { ...updated, shift: to.shift, fret: to.capo },
+                    place,
+                );
             return;
         }
         shift = to.shift;
@@ -1228,9 +1515,9 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         setFret(s.id, capo);
         edits = to.edits;
         order = to.order;
-        setShift(s.id, shift);
+        keepShift(shift);
         setEdits(s.id, edits);
-        setArrangement(s.id, order);
+        keepOrder(order);
         if (stepping) stopStep();
         closeChooser();
         draw();
@@ -1257,24 +1544,94 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const editSheet = (): void => {
         if (stepping) stopStep();
         closeChooser();
+        const text = sheetText(lines);
         openEditor({
-            text: sheetText(lines),
-            save: (text) => {
-                const next = parseSheet(text);
-                // keep reharm on lines that didn't change; sections must still exist
-                const same = (i: number): boolean =>
-                    JSON.stringify(lines[i]) === JSON.stringify(next[i]);
-                const kept = edits.filter((e) => same(e.line));
-                const ids = new Set(
-                    findSections(next).library.map((x) => x.id),
-                );
-                const keepOrder = order?.every((id) => ids.has(id))
-                    ? order
-                    : null;
-                record('Lyrics');
-                const updated = updateSheet(s.id, text, kept, keepOrder);
-                if (updated) renderSong(app, updated);
-                toastUndo('Lyrics saved');
+            song: { title: s.title, artist: s.artist, text },
+            save: (next) => {
+                if (next.title !== s.title || next.artist !== s.artist)
+                    setDetails(s.id, next.title, next.artist);
+                const sheet = next.text !== text;
+                if (sheet) {
+                    const after = parseSheet(next.text);
+                    // keep reharm on lines that didn't change; orders follow their sections by name
+                    const same = (i: number): boolean =>
+                        JSON.stringify(lines[i]) === JSON.stringify(after[i]);
+                    record('Lyrics');
+                    updateSheet(
+                        s.id,
+                        next.text,
+                        edits.filter((e) => same(e.line)),
+                        song(s.id)?.arrangement ?? null,
+                    );
+                    renameSections(s.id, sameSections(lines, after));
+                }
+                const fresh = song(s.id);
+                if (fresh) renderSong(app, fresh, place);
+                if (sheet) toastUndo('Song saved');
+                else toast('Song saved');
+            },
+        });
+    };
+
+    /** an order borrowing from another song makes a mashup, a song of its own; in a set its entry plays the
+     *  mashup from then on. A mashup already gains the sections itself */
+    const makeMashup = (next: string[]): void => {
+        const made = mashUp(s, lines, written, next, song);
+        if (!made) return;
+        const was = s.mashup ?? [s.title];
+        const parts = [...was, ...made.from.filter((t) => !was.includes(t))];
+        // a mashup you've renamed keeps your name
+        const named = s.mashup && s.title !== s.mashup.join(' / ');
+        const title = named ? s.title : parts.join(' / ');
+        // reharm stays on this song's lines, which the new sheet starts with
+        const fresh = parseSheet(made.sheet);
+        const kept = edits.filter(
+            (e) => JSON.stringify(lines[e.line]) === JSON.stringify(fresh[e.line]),
+        );
+        if (s.mashup) {
+            record('Mashup');
+            updateSheet(
+                s.id,
+                made.sheet,
+                kept,
+                inSet ? (song(s.id)?.arrangement ?? null) : made.order,
+            );
+            if (inSet) keepOrder(made.order);
+            setMashup(s.id, title, parts);
+            const now = song(s.id);
+            if (now) renderSong(app, now, place);
+            toastUndo(`Added ${made.from.join(', ')}`);
+            return;
+        }
+        const copy = save({
+            title,
+            artist: s.artist,
+            key: s.key,
+            capo: s.capo,
+            sheet: made.sheet,
+            url: s.url,
+        });
+        setMashup(copy.id, title, parts);
+        setShift(copy.id, shift);
+        setFret(copy.id, capo);
+        setEdits(copy.id, kept);
+        setArrangement(copy.id, made.order);
+        keepGroove(copy.id, beat);
+        const entry = inSet?.entry ?? null;
+        const where = place ? `&set=${place.set}&at=${place.at}` : '';
+        if (place && entry) setEntrySong(place.set, place.at, copy.id);
+        location.hash = `song=${copy.id}${where}`;
+        toast(`Made ${title}`, {
+            label: 'UNDO',
+            run: () => {
+                // the set plays this song again, as it was; the mashup's gone
+                if (place && entry) {
+                    setEntrySong(place.set, place.at, s.id);
+                    if (entry.arrangement !== undefined)
+                        setEntryArrangement(place.set, place.at, entry.arrangement);
+                }
+                forget(copy.id);
+                location.hash = `song=${s.id}${where}`;
             },
         });
     };
@@ -1283,7 +1640,7 @@ export function renderSong(app: HTMLElement, s: Saved): void {
     const relink = (): void => {
         link = '';
         const at = shift;
-        void makeLink(s, at, capo, edits, order).then((made) => {
+        void makeLink(s, at, capo, edits, order, s.mashup ?? null).then((made) => {
             if (at === shift) link = made;
         });
     };
@@ -1293,12 +1650,33 @@ export function renderSong(app: HTMLElement, s: Saved): void {
         const next = shift + by;
         // a full octave round is the original
         shift = Math.abs(next) >= 12 ? 0 : next;
-        setShift(s.id, shift);
+        keepShift(shift);
         draw();
         relink();
     };
 
-    app.append(bar, key, dock, picker, capos, sounds, sheet, pager, stepBar);
+    app.append(
+        bar,
+        key,
+        dock,
+        picker,
+        capos,
+        sounds,
+        sheet,
+        pager,
+        setNav,
+        stepBar,
+    );
+    // from the song before or after in the set: slide in from that side
+    if (arriving && !still())
+        app.animate(
+            [
+                { opacity: 0, transform: `translateX(${arriving * 32}px)` },
+                { opacity: 1, transform: 'none' },
+            ],
+            { duration: 220, easing: EASE },
+        );
+    arriving = 0;
     draw();
     relink();
     layout();

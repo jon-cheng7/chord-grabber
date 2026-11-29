@@ -10,6 +10,14 @@ Songs come in three ways, all ending up on this site:
 - **Paste** a whole page's HTML works too.
 - **Saved**: every song opened is kept on the device (localStorage), newest first.
 
+## Editing
+
+**Edit song** in the menu changes the title, the artist, and the sheet as plain chords over lyrics. Reharm stays on the lines that didn't change, and arrangements follow their sections by name. A mashup you rename keeps that name when it gains more sections.
+
+## Sets
+
+A set is songs in the order you play them. Drag a row by its handle to move it, × takes it out. Each song in a set has its own key: it starts in the song's key when added, and changing the key while it's open from the set changes only that set's. Capo, arrangement, reharm and groove stay with the song. A song in a set is never trimmed from the saved list. A song opened from a set moves to the one before or after it: swipe sideways on a phone, the ← → keys on a computer, or the PREVIOUS and NEXT cards under the sheet. In pages, turning past the last page goes on to the next song. Playing never leaves the song by a swipe. Sets export and import as files; collections from before sets open as sets, in the order their songs were added.
+
 ## Run it
 
 ```bash
@@ -30,7 +38,12 @@ src/ug.ts        Ultimate Guitar page data → title, artist, key, capo, sheet
 src/parse.ts     sheet text → sections, chord lines, lyric lines with chords placed
 src/chord.ts     chord symbol recognition
 src/render.ts    parsed lines → DOM
-src/store.ts     saved songs and text size, on the device
+src/store.ts     saved songs, sets and settings, on the device
+src/library.ts   home's library: sets, saved songs, files in and out
+src/sort.ts      drag a list's rows into a new order
+src/mashup.ts    a mashup: a song of its own, made from this one and another's sections
+src/audio.ts     the chord sounds, voice-led from chord to chord
+src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
 ```
 
 ## Finding the song in a page
@@ -50,3 +63,28 @@ Then: blank-between-every-line spacing is folded, bare section names (Verse 1, C
 ## How the sheet wraps
 
 Each lyric line is cut at chord columns, then into words. A chord and the start of its word are one unbreakable unit, and the line wraps between units. On a narrow screen a long line breaks onto the next row with its chords still over the right syllables. A chord a column or two left of its word is moved onto the word.
+
+## Arranging and mashups
+
+EDIT on the order bar opens the arranger: tap a section to add it, drag rows to move them.
+
+- **Mashup**: MASHUP opens its own tab: find a saved song (the set's first), then drag its sections into the order, where a line shows where they'll land, or tap one onto the end. On a phone the order sits under the sections; on a wide screen, beside them. Tempo and pattern stay this song's.
+- **Key change**: + KEY CHANGE adds a divider; drag it into place and tap it to pick the key. Everything under it moves to that key, until the next one. It shows across the sheet as a divider, and tapping that opens the arranger.
+- DONE on an order that borrows makes the **mashup, a song of its own**: neither the host nor the import. Its sheet is the host's with the borrowed sections written in under headings like `[Bridge · Oceans]`, moved into the host's key, their reharm as plain chords. From then on it edits, reharms, arranges and shares like any other song, and the songs it came from don't change. It's titled "Way Maker / Oceans"; lists show the first title with "Mashup with Oceans" under it. In a set, the entry plays the mashup from then on; UNDO puts the original back. A mashup is never offered to borrow from; borrowing into one adds the sections to it.
+- Editing a sheet keeps its orders: sections are matched up again by name, and only one that's gone drops out.
+- Repeats still play from one copy: a chorus that comes back in a new key is drawn once more, as "Chorus · in A".
+
+Opened from a set, the order is kept on that set's entry, so a mashup is made for its set. Elsewhere it's the song's own. Orders are tokens: a section's id, or `key:n` for a key change n semitones from the song's key. In the arranger a borrowed section is `song/section` until DONE writes it into the mashup (`src/mashup.ts`).
+
+## Playing along
+
+Sounds are synthesised in the page, no files: keys, piano, pad, organ, guitar (a Karplus–Strong string through an acoustic's body), marimba (a bar's note with its overtones two octaves and more above) and bells.
+
+Play steps through the chords one at a time: tap, a key or a pedal moves on. **Sound and rhythm** in the menu picks the instrument and how each chord sounds until the next:
+
+- **Hold** rings it, as before.
+- **Up**, **Down**, **Up and down**, **Pad pulse**, **Fingerpick** and **Piano ballad** loop a pattern in tempo. Each tap starts the bar again, so the pattern lands where you tap.
+
+On a pattern, the last chord loops like any other; tap next once more for a one-bar ending on the nearest beat: half a bar on IV with its ninth, half on home with a suspended fourth, slowing a little, then home with its ninth rolled up from the root and left to ring. Time signature (4/4, 3/4, 6/8, 12/8) and tempo sit under it. **TAP** on the beat a few times sets the tempo; in 6/8 and 12/8 a beat is a dotted quarter. All three are kept per song.
+
+Patterns are plain text in `src/groove.ts`, one token per step (16ths in 4/4 and 3/4, 8ths in 6/8 and 12/8): `B` bass root, `F` its fifth, `O` its octave, `1`–`9` the chord's notes upwards, `C` the whole chord, `P` the chord on a pad, `.` a rest.

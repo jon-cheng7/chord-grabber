@@ -1,22 +1,25 @@
-// Library on home: collections, saved songs, files in and out
+// Library on home: sets, saved songs, files in and out
 
 import { collapse, popIn, popOut, rise, sheetIn, sheetOut } from './animate.ts';
-import { exportCollection, exportSong, importFiles } from './files.ts';
+import { exportSet, exportSong, importFiles } from './files.ts';
+import { shiftKey } from './music/theory.ts';
 import { parseSheet } from './parse.ts';
 import { sheetKey } from './reharm.ts';
+import { sortable } from './sort.ts';
 import {
-    addCollection,
-    collections,
+    addSet,
     remove,
-    removeCollection,
-    renameCollection,
+    removeSet,
+    renameSet,
     restore,
-    restoreCollection,
-    setInCollection,
+    restoreSet,
+    setEntries,
+    setInSet,
+    sets,
     song,
     songs,
-    type Collection,
     type Saved,
+    type Setlist,
 } from './store.ts';
 import { toast } from './toast.ts';
 
@@ -45,36 +48,58 @@ function button(
 const plural = (n: number, word: string): string =>
     `${n} ${word}${n === 1 ? '' : 's'}`;
 
-// keys take a parse each
-const keys = new Map<string, string>();
-const keyOf = (s: Saved): string => {
+// keys take a parse each; null when the sheet doesn't say
+const keys = new Map<string, string | null>();
+const written = (s: Saved): string | null => {
     let k = keys.get(s.id);
     if (k === undefined) {
-        k =
-            sheetKey(s.key, parseSheet(s.sheet), s.capo) ??
-            s.title.slice(0, 1).toUpperCase();
+        k = sheetKey(s.key, parseSheet(s.sheet), s.capo);
         keys.set(s.id, k);
     }
     return k;
 };
+const keyOf = (s: Saved, shift = 0): string => {
+    const k = written(s);
+    return k ? shiftKey(k, shift) : s.title.slice(0, 1).toUpperCase();
+};
 
-const collection = (id: string): Collection | null =>
-    collections().find((c) => c.id === id) ?? null;
+const setOf = (id: string): Setlist | null =>
+    sets().find((c) => c.id === id) ?? null;
 
-const inside = (c: Collection): Saved[] =>
-    c.songs.map((x) => song(x)).filter((s): s is Saved => s !== null);
+/** a set's songs in order, each with where it sits and its key there */
+const inside = (c: Setlist): { s: Saved; at: number; shift: number }[] =>
+    c.entries.flatMap((e, at) => {
+        const s = song(e.song);
+        return s ? [{ s, at, shift: e.shift }] : [];
+    });
 
-/** tile, title, artist: a song as a link */
-function songLink(s: Saved, onOpen?: () => void): HTMLAnchorElement {
+/** tile, title, artist: a song as a link; from a set, to that entry in its key */
+function songLink(
+    s: Saved,
+    onOpen?: () => void,
+    from?: { set: string; at: number; shift: number },
+): HTMLAnchorElement {
     const link = el('a', 'cg-recent-link');
-    link.href = `#song=${s.id}`;
+    link.href = from
+        ? `#song=${s.id}&set=${from.set}&at=${from.at}`
+        : `#song=${s.id}`;
     if (onOpen) link.addEventListener('click', onOpen);
     const words = el('span', 'cg-recent-words');
+    // a mashup says what it's made of under its title, where a long title can't cut it off; under its own
+    // name, the first song stands in for the "A / B" one
+    const [first, ...rest] = s.mashup ?? [];
+    const named = s.mashup && s.title !== s.mashup.join(' / ');
     words.append(
-        el('span', 'cg-recent-title', s.title),
-        el('span', 'cg-recent-artist', s.artist || '—'),
+        el('span', 'cg-recent-title', named || !first ? s.title : first),
+        s.mashup
+            ? el(
+                  'span',
+                  'cg-recent-artist cg-recent-mash',
+                  named ? `Mashup of ${s.mashup.join(', ')}` : `Mashup with ${rest.join(', ')}`,
+              )
+            : el('span', 'cg-recent-artist', s.artist || '—'),
     );
-    link.append(el('span', 'cg-tile', keyOf(s)), words);
+    link.append(el('span', 'cg-tile', keyOf(s, from?.shift)), words);
     return link;
 }
 
@@ -158,7 +183,7 @@ function nameField(
 ): { input: HTMLInputElement; go: HTMLButtonElement } {
     const input = el('input', 'cg-typed-input');
     input.value = value;
-    input.placeholder = 'Sunday set, Acoustic, Learning…';
+    input.placeholder = 'Sunday morning, Youth night…';
     input.maxLength = 40;
     input.enterKeyHint = 'done';
     const go = button(
@@ -193,12 +218,12 @@ export function library(): HTMLElement {
     const take = (files: Iterable<File>): void => {
         const before = new Set([
             ...songs().map((s) => s.id),
-            ...collections().map((c) => c.id),
+            ...sets().map((c) => c.id),
         ]);
         void importFiles(files).then((got) => {
             const parts = [
                 got.songs && plural(got.songs, 'song'),
-                got.collections && plural(got.collections, 'collection'),
+                got.sets && plural(got.sets, 'set'),
             ].filter(Boolean);
             toast(
                 parts.length
@@ -210,7 +235,7 @@ export function library(): HTMLElement {
             const fresh = new Set(
                 [
                     ...songs().map((s) => s.id),
-                    ...collections().map((c) => c.id),
+                    ...sets().map((c) => c.id),
                 ].filter((id) => !before.has(id)),
             );
             draw(fresh);
@@ -239,7 +264,7 @@ export function library(): HTMLElement {
     /** fresh: ids that just arrived, to bring in with a rise */
     const draw = (fresh = new Set<string>()): void => {
         const all = songs();
-        const sets = collections();
+        const shelved = sets();
         const head = el('div', 'cg-library-head');
         const importBtn = button(
             '',
@@ -247,11 +272,11 @@ export function library(): HTMLElement {
             'cg-btn cg-btn-small',
         );
         importBtn.innerHTML = `${IMPORT_ICON}<span>IMPORT</span>`;
-        importBtn.title = 'Songs or collections exported from Charts';
+        importBtn.title = 'Songs or sets exported from Charts';
         head.append(el('h2', 'cg-label', 'LIBRARY'), importBtn);
         section.replaceChildren(head, picker);
 
-        if (!all.length && !sets.length) {
+        if (!all.length && !shelved.length) {
             section.append(
                 el(
                     'p',
@@ -262,36 +287,32 @@ export function library(): HTMLElement {
             return;
         }
 
-        // collections: a shelf of cards, new one first
+        // sets: a shelf of cards, new one first
         section.append(
             el(
                 'h3',
                 'cg-label cg-library-sub',
-                sets.length ? `COLLECTIONS · ${sets.length}` : 'COLLECTIONS',
+                shelved.length ? `SETS · ${shelved.length}` : 'SETS',
             ),
         );
         const shelf = el('div', 'cg-shelf');
         const make = button(
             '',
-            () => newCollection(),
+            () => newSet(),
             'cg-shelf-card cg-shelf-new',
         );
         make.append(
             el('span', 'cg-shelf-plus', '+'),
-            el('span', 'cg-shelf-name', 'New collection'),
+            el('span', 'cg-shelf-name', 'New set'),
         );
         shelf.append(make);
-        sets.forEach((c, i) => {
-            const card = button(
-                '',
-                () => openCollection(c.id),
-                'cg-shelf-card',
-            );
-            card.dataset.collection = c.id;
+        shelved.forEach((c, i) => {
+            const card = button('', () => openSet(c.id), 'cg-shelf-card');
+            card.dataset.set = c.id;
             const list = inside(c);
             const tiles = el('span', 'cg-shelf-tiles');
-            for (const s of list.slice(0, 3))
-                tiles.append(el('span', 'cg-tile', keyOf(s)));
+            for (const x of list.slice(0, 3))
+                tiles.append(el('span', 'cg-tile', keyOf(x.s, x.shift)));
             if (!list.length)
                 tiles.append(el('span', 'cg-tile cg-tile-empty', '♪'));
             card.append(
@@ -315,7 +336,7 @@ export function library(): HTMLElement {
             li.dataset.song = s.id;
             const more = button('', () => openSong(s.id), 'cg-icon');
             more.innerHTML = MORE_ICON;
-            more.setAttribute('aria-label', `${s.title}: collections, export`);
+            more.setAttribute('aria-label', `${s.title}: sets, export`);
             li.append(songLink(s), more);
             ul.append(li);
             if (fresh.has(s.id)) rise(li, n++);
@@ -323,17 +344,14 @@ export function library(): HTMLElement {
         section.append(ul);
     };
 
-    const newCollection = (then?: (c: Collection) => void): void => {
-        const box = sheet(
-            'New collection',
-            'Group songs for a set, a gig, practice',
-        );
+    const newSet = (then?: (c: Setlist) => void): void => {
+        const box = sheet('New set', 'The songs in the order you play them');
         const { input, go } = nameField('', (name) => {
-            const c = addCollection(name);
+            const c = addSet(name);
             box.close();
             draw(new Set([c.id]));
             if (then) then(c);
-            else openCollection(c.id, true);
+            else openSet(c.id, true);
         });
         go.textContent = 'CREATE';
         box.list.append(el('p', 'cg-pop-label', 'NAME'), input);
@@ -341,26 +359,30 @@ export function library(): HTMLElement {
         input.focus();
     };
 
-    /** a song's own sheet: which collections, export, remove */
+    /** a song's own sheet: which sets, export, remove */
     const openSong = (id: string): void => {
         const s = song(id);
         if (!s) return;
         const box = sheet(s.title, s.artist);
         const fill = (): void => {
-            box.list.replaceChildren(el('p', 'cg-pop-label', 'IN COLLECTIONS'));
-            collections().forEach((c, i) => {
-                const row = checkRow(c.name, c.songs.includes(id), (on) => {
-                    setInCollection(c.id, id, on);
-                    draw();
-                });
+            box.list.replaceChildren(el('p', 'cg-pop-label', 'IN SETS'));
+            sets().forEach((c, i) => {
+                const row = checkRow(
+                    c.name,
+                    c.entries.some((e) => e.song === id),
+                    (on) => {
+                        setInSet(c.id, id, on);
+                        draw();
+                    },
+                );
                 box.list.append(row);
                 rise(row, i);
             });
             const add = button(
-                '+ New collection',
+                '+ New set',
                 () =>
-                    newCollection((c) => {
-                        setInCollection(c.id, id, true);
+                    newSet((c) => {
+                        setInSet(c.id, id, true);
                         draw();
                         openSong(id);
                     }),
@@ -373,7 +395,10 @@ export function library(): HTMLElement {
             'REMOVE',
             () => {
                 box.close();
-                const kept = collections().filter((c) => c.songs.includes(id));
+                // its places in every set, to put back on undo
+                const kept = sets().filter((c) =>
+                    c.entries.some((e) => e.song === id),
+                );
                 const row = section.querySelector<HTMLElement>(
                     `[data-song="${id}"]`,
                 );
@@ -384,8 +409,7 @@ export function library(): HTMLElement {
                         label: 'UNDO',
                         run: () => {
                             restore(s);
-                            for (const c of kept)
-                                setInCollection(c.id, id, true);
+                            for (const c of kept) restoreSet(c);
                             draw(new Set([id]));
                         },
                     });
@@ -403,17 +427,18 @@ export function library(): HTMLElement {
         box.foot.append(drop, out);
     };
 
-    /** a collection's sheet: its songs, or every song to pick from */
-    const openCollection = (id: string, adding = false): void => {
-        const c = collection(id);
+    /** a set's sheet: its songs in order, or every song to pick from */
+    const openSet = (id: string, adding = false): void => {
+        const c = setOf(id);
         if (!c) return;
         const box = sheet(c.name);
         const count = (): void => {
-            const now = collection(id);
+            const now = setOf(id);
             box.sub.textContent = plural(now ? inside(now).length : 0, 'song');
         };
-        const fill = (): void => {
-            const now = collection(id);
+        /** still: redrawn after a drag or a removal, without the rows rising again */
+        const fill = (still = false): void => {
+            const now = setOf(id);
             if (!now) return;
             count();
             box.list.classList.toggle('cg-adding', adding);
@@ -424,9 +449,9 @@ export function library(): HTMLElement {
                 songs().forEach((s, i) => {
                     const row = checkRow(
                         s.title,
-                        now.songs.includes(s.id),
+                        now.entries.some((e) => e.song === s.id),
                         (on) => {
-                            setInCollection(id, s.id, on);
+                            setInSet(id, s.id, on);
                             count();
                             draw();
                         },
@@ -446,27 +471,59 @@ export function library(): HTMLElement {
             }
             const list = inside(now);
             box.list.replaceChildren();
-            const ul = el('ul', 'cg-recent-list');
-            list.forEach((s, i) => {
-                const li = el('li', 'cg-recent-item');
+            const ol = el('ol', 'cg-arrange-list cg-set-list');
+            // after a drag: the entries in the rows' new order
+            const reorder = (): void => {
+                const was = setOf(id)?.entries ?? [];
+                const order = [...ol.children].map((r) =>
+                    Number((r as HTMLElement).dataset.at),
+                );
+                setEntries(
+                    id,
+                    order.flatMap((i) => {
+                        const e = was[i];
+                        return e ? [e] : [];
+                    }),
+                );
+                draw();
+                fill(true);
+            };
+            list.forEach((x, i) => {
+                const li = el('li', 'cg-arrange-row cg-set-row');
+                li.dataset.at = String(x.at);
+                const handle = el('span', 'cg-arrange-handle', '⋮⋮');
+                handle.setAttribute('aria-hidden', 'true');
                 const out = button(
-                    '−',
+                    '×',
                     () => {
-                        setInCollection(id, s.id, false);
+                        const entries = setOf(id)?.entries ?? [];
+                        setEntries(
+                            id,
+                            entries.filter((_, k) => k !== x.at),
+                        );
                         collapse(li, () => {
-                            count();
                             draw();
-                            if (!ul.children.length) fill();
+                            fill(true);
                         });
                     },
-                    'cg-icon',
+                    'cg-icon cg-arrange-drop',
                 );
-                out.setAttribute('aria-label', `Take ${s.title} out`);
-                li.append(songLink(s, box.close), out);
-                ul.append(li);
-                rise(li, i);
+                out.setAttribute('aria-label', `Take ${x.s.title} out`);
+                li.append(
+                    handle,
+                    el('span', 'cg-set-n', String(i + 1)),
+                    songLink(x.s, box.close, {
+                        set: id,
+                        at: x.at,
+                        shift: x.shift,
+                    }),
+                    out,
+                );
+                sortable(li, handle, ol, () => box.list, reorder);
+                ol.append(li);
+                if (!still) rise(li, i);
             });
-            if (list.length) box.list.append(ul);
+            if (list.length) box.list.append(ol);
             else
                 box.list.append(
                     el('p', 'cg-library-empty', 'No songs in here yet.'),
@@ -486,7 +543,7 @@ export function library(): HTMLElement {
         toggle.classList.toggle('cg-btn-primary', adding);
 
         const rename = button('RENAME', () => {
-            const now = collection(id);
+            const now = setOf(id);
             if (!now) return;
             const input = el('input', 'cg-typed-input cg-rename');
             input.value = now.name;
@@ -495,7 +552,7 @@ export function library(): HTMLElement {
             const keep = (): void => {
                 const name = input.value.trim();
                 if (name && name !== now.name) {
-                    renameCollection(id, name);
+                    renameSet(id, name);
                     draw();
                 }
                 box.title.textContent = name || now.name;
@@ -513,19 +570,19 @@ export function library(): HTMLElement {
         const drop = button(
             'DELETE',
             () => {
-                const was = collection(id);
+                const was = setOf(id);
                 box.close();
                 const card = section.querySelector<HTMLElement>(
-                    `[data-collection="${id}"]`,
+                    `[data-set="${id}"]`,
                 );
                 const gone = (): void => {
-                    removeCollection(id);
+                    removeSet(id);
                     draw();
                     if (!was) return;
                     toast(`Deleted ${was.name}`, {
                         label: 'UNDO',
                         run: () => {
-                            restoreCollection(was);
+                            restoreSet(was);
                             draw(new Set([id]));
                         },
                     });
@@ -535,7 +592,7 @@ export function library(): HTMLElement {
             },
             'cg-btn cg-btn-quiet',
         );
-        const out = button('EXPORT', () => void exportCollection(id), 'cg-btn');
+        const out = button('EXPORT', () => void exportSet(id), 'cg-btn');
         box.foot.append(drop, rename, out, toggle);
         fill();
     };

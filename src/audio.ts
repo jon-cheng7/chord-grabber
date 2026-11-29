@@ -49,12 +49,18 @@ function audio(): AudioContext {
 
 const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
-interface Voice {
+export interface Voice {
     stop(at: number): void;
 }
 
-/** let a note go: hold where it is, then fade; Firefox can only cancel */
-function fade(gain: GainNode, when: number, time: number): void {
+/** let a note go: hold where it is, then fade; Firefox can only cancel. One let go before it starts never
+ *  sounds: cancelling its envelope would leave the gain at 1, a loud pop */
+function fade(gain: GainNode, at: number, when: number, time: number): void {
+    if (when <= at) {
+        gain.gain.cancelScheduledValues(0);
+        gain.gain.setValueAtTime(0, 0);
+        return;
+    }
     if (gain.gain.cancelAndHoldAtTime) gain.gain.cancelAndHoldAtTime(when);
     else gain.gain.cancelScheduledValues(when);
     gain.gain.setTargetAtTime(0, when, time);
@@ -62,7 +68,7 @@ function fade(gain: GainNode, when: number, time: number): void {
 
 /** start them now; they stop at the end of life, or a tail after a let-go */
 function run(
-    oscs: OscillatorNode[],
+    oscs: AudioScheduledSourceNode[],
     at: number,
     life: number,
 ): (when: number, tail: number) => void {
@@ -71,7 +77,8 @@ function run(
         o.stop(at + life);
     }
     return (when, tail) => {
-        for (const o of oscs) o.stop(Math.min(at + life, when + tail));
+        for (const o of oscs)
+            o.stop(when <= at ? at : Math.min(at + life, when + tail));
     };
 }
 
@@ -122,7 +129,7 @@ function ePiano(midi: number, at: number, level: number): Voice {
     const end = run([carrier, body, tine], at, 8);
     return {
         stop: (when) => {
-            fade(amp, when, 0.08);
+            fade(amp, at, when, 0.08);
             end(when, 1);
         },
     };
@@ -153,7 +160,7 @@ function piano(midi: number, at: number, level: number): Voice {
     const end = run(oscs, at, 5);
     return {
         stop: (when) => {
-            fade(amp, when, 0.12);
+            fade(amp, at, when, 0.12);
             end(when, 1);
         },
     };
@@ -177,7 +184,7 @@ function pad(midi: number, at: number, level: number): Voice {
     const end = run(oscs, at, 120);
     return {
         stop: (when) => {
-            fade(amp, when, 0.5);
+            fade(amp, at, when, 0.5);
             end(when, 4);
         },
     };
@@ -214,33 +221,117 @@ function organ(midi: number, at: number, level: number): Voice {
     const end = run(oscs, at, 120);
     return {
         stop: (when) => {
-            fade(amp, when, 0.06);
+            fade(amp, at, when, 0.06);
             end(when, 0.6);
         },
     };
 }
 
-/** a bright pluck that darkens fast */
+// a string's sound, worked out once per note: two takes each, so repeats aren't identical
+const strings = new Map<string, AudioBuffer>();
+let take = 0;
+
+/** Karplus-Strong: a burst of noise round a loop one period long, softened a little each time round, rings
+ *  like a plucked string. Lower strings ring longer */
+function string(c: AudioContext, midi: number): AudioBuffer {
+    const key = `${midi}:${take++ % 2}`;
+    const kept = strings.get(key);
+    if (kept) return kept;
+    const rate = c.sampleRate;
+    const f = hz(midi);
+    const ring = Math.min(5, Math.max(1.5, 4 - (midi - 40) * 0.06));
+    const length = Math.floor(rate * ring);
+    const out = new Float32Array(length);
+    // the averaging adds half a sample to the loop: take it off, and read between samples for the rest
+    const loop = rate / f - 0.5;
+    const whole = Math.floor(loop);
+    const part = loop - whole;
+    // each time round loses this much, so the note fades to a thousandth over its ring
+    const keep = 0.001 ** (1 / (ring * f));
+    // the pick: a period of noise, softened, less what the pick's spot on the string cancels
+    const burst = Math.ceil(rate / f);
+    const noise = new Float32Array(burst);
+    let soft = 0;
+    for (let i = 0; i < burst; i++) {
+        soft += 0.5 * (Math.random() * 2 - 1 - soft);
+        noise[i] = soft;
+    }
+    const spot = Math.max(1, Math.round(burst * 0.13));
+    const at = (i: number): number => (i >= 0 ? out[i]! : 0);
+    for (let n = 0; n < length; n++) {
+        const k = n < burst ? noise[n]! - (n >= spot ? noise[n - spot]! : 0) : 0;
+        const a = at(n - whole) * (1 - part) + at(n - whole - 1) * part;
+        const b = at(n - whole - 1) * (1 - part) + at(n - whole - 2) * part;
+        out[n] = k + keep * 0.5 * (a + b);
+    }
+    let peak = 0;
+    for (const v of out) peak = Math.max(peak, Math.abs(v));
+    const buffer = c.createBuffer(1, length, rate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) data[i] = out[i]! / (peak || 1);
+    strings.set(key, buffer);
+    return buffer;
+}
+
+/** a plucked string through an acoustic's body: its low resonances up, the top end eased */
 function guitar(midi: number, at: number, level: number): Voice {
     const c = audio();
-    const f = hz(midi);
-    const filter = c.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.Q.value = 1.2;
-    filter.frequency.setValueAtTime(f * 9, at);
-    filter.frequency.exponentialRampToValueAtTime(f * 1.4, at + 0.6);
+    const src = c.createBufferSource();
+    src.buffer = string(c, midi);
+    const body = [
+        { type: 'peaking', f: 110, q: 1.4, gain: 5 },
+        { type: 'peaking', f: 220, q: 1.2, gain: 3 },
+        { type: 'highshelf', f: 4000, q: 0.7, gain: -6 },
+    ].map(({ type, f, q, gain }) => {
+        const filter = c.createBiquadFilter();
+        filter.type = type as BiquadFilterType;
+        filter.frequency.value = f;
+        filter.Q.value = q;
+        filter.gain.value = gain;
+        return filter;
+    });
     const amp = c.createGain();
-    amp.gain.setValueAtTime(0, at);
-    amp.gain.linearRampToValueAtTime(level * 0.7, at + 0.003);
-    amp.gain.exponentialRampToValueAtTime(level * 0.001, at + 3);
-    filter.connect(amp).connect(dest());
-    const oscs = [osc(c, 'sawtooth', f), osc(c, 'triangle', f, 4)];
-    for (const o of oscs) o.connect(filter);
-    const end = run(oscs, at, 3.2);
+    amp.gain.setValueAtTime(level * 0.9, at);
+    let node: AudioNode = src;
+    for (const filter of body) node = node.connect(filter);
+    node.connect(amp).connect(dest());
+    const end = run([src], at, src.buffer.duration);
     return {
         stop: (when) => {
-            fade(amp, when, 0.1);
-            end(when, 0.8);
+            fade(amp, at, when, 0.08);
+            end(when, 0.6);
+        },
+    };
+}
+
+/** a wooden bar over its tube: the tube holds up the note itself, the overtones two octaves and more above it
+ *  knock and go. Lower bars ring longer */
+function marimba(midi: number, at: number, level: number): Voice {
+    const c = audio();
+    const f = hz(midi);
+    const ring = Math.min(2.2, Math.max(0.6, 1.6 - (midi - 48) * 0.035));
+    const amp = c.createGain();
+    amp.gain.value = level;
+    amp.connect(dest());
+    const partials = [
+        { ratio: 1, peak: 1, decay: ring },
+        { ratio: 4, peak: 0.3, decay: ring * 0.18 },
+        { ratio: 10, peak: 0.1, decay: ring * 0.06 },
+    ].filter((p) => f * p.ratio < 12000);
+    const oscs = partials.map((p) => {
+        const o = osc(c, 'sine', f * p.ratio);
+        const g = c.createGain();
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(p.peak, at + 0.002);
+        g.gain.exponentialRampToValueAtTime(p.peak * 0.001, at + p.decay);
+        o.connect(g).connect(amp);
+        return o;
+    });
+    const end = run(oscs, at, ring + 0.1);
+    return {
+        stop: (when) => {
+            fade(amp, at, when, 0.06);
+            end(when, 0.5);
         },
     };
 }
@@ -263,7 +354,7 @@ function bells(midi: number, at: number, level: number): Voice {
     const end = run([carrier, mod], at, 6.2);
     return {
         stop: (when) => {
-            fade(amp, when, 0.4);
+            fade(amp, at, when, 0.4);
             end(when, 2.5);
         },
     };
@@ -320,6 +411,14 @@ export const SOUNDS = {
         note: guitar,
         room: 0.14,
         strum: 0.022,
+        lift: 0,
+    },
+    marimba: {
+        label: 'Marimba',
+        mood: 'wooden',
+        note: marimba,
+        room: 0.2,
+        strum: 0.012,
         lift: 0,
     },
     bells: {
@@ -441,6 +540,28 @@ export function stopHeld(): void {
     for (const v of held) v.stop(ctx.currentTime);
     held = [];
 }
+
+/** the audio clock, woken */
+export function clock(): number {
+    const c = audio();
+    void c.resume();
+    return c.currentTime;
+}
+
+/** one note in the sound picked; an upper note takes the sound's lift */
+export function pluck(
+    midi: number,
+    at: number,
+    level: number,
+    upper: boolean,
+): Voice {
+    const { note, lift } = SOUNDS[current];
+    return note(upper ? midi + lift : midi, at, level);
+}
+
+/** one note on the pad, whatever the sound */
+export const padNote = (midi: number, at: number, level: number): Voice =>
+    pad(midi, at, level);
 
 /** a fresh start voices the next chord around middle C again */
 export function resetVoicing(): void {

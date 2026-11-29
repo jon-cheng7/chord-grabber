@@ -10,7 +10,18 @@ export interface Shared {
     fret: number;
     edits: Edit[];
     arrangement: string[] | null;
+    /** a mashup's songs, host first */
+    mashup: string[] | null;
 }
+
+const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
+    title: String(o.title ?? fallback),
+    artist: String(o.artist ?? ''),
+    key: typeof o.key === 'string' ? o.key : null,
+    capo: typeof o.capo === 'number' ? o.capo : null,
+    sheet: String(o.sheet ?? ''),
+    url: typeof o.url === 'string' ? o.url : null,
+});
 
 async function squeeze(text: string): Promise<string> {
     const stream = new Blob([text])
@@ -38,6 +49,7 @@ export async function makeLink(
     fret: number,
     edits: readonly Edit[],
     arrangement: readonly string[] | null,
+    mashup: readonly string[] | null = null,
 ): Promise<string> {
     const { title, artist, key, capo, sheet, url } = song;
     const data = await squeeze(
@@ -52,6 +64,7 @@ export async function makeLink(
             fret,
             edits,
             arrangement,
+            ...(mashup && { mashup }),
         }),
     );
     return `${location.origin}${location.pathname}#s=${data}`;
@@ -108,18 +121,13 @@ export async function readShared(data: string): Promise<Shared | null> {
                 fret: number;
                 edits: Edit[];
                 arrangement: string[] | null;
+                mashup: unknown[];
             }
         >;
         if (typeof o.sheet !== 'string') return null;
         return {
-            source: {
-                title: String(o.title ?? 'Shared song'),
-                artist: String(o.artist ?? ''),
-                key: typeof o.key === 'string' ? o.key : null,
-                capo: typeof o.capo === 'number' ? o.capo : null,
-                sheet: o.sheet,
-                url: typeof o.url === 'string' ? o.url : null,
-            },
+            source: sourceOf(o, 'Shared song'),
+            mashup: Array.isArray(o.mashup) ? o.mashup.map(String) : null,
             shift: typeof o.shift === 'number' ? o.shift : 0,
             fret: typeof o.fret === 'number' ? o.fret : 0,
             edits: Array.isArray(o.edits) ? o.edits : [],

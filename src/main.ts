@@ -11,10 +11,11 @@ import {
 import { closeLibrary } from './library.ts';
 import { parseSheet } from './parse.ts';
 import { readShared } from './share.ts';
-import { leave, renderSong } from './song.ts';
+import { leave, renderSong, type Place } from './song.ts';
 import {
     markConnected,
     save,
+    setMashup,
     setArrangement,
     setEdits,
     setFret,
@@ -119,8 +120,8 @@ function showLoad(): void {
     renderLoad(app, actions);
 }
 
-function showSong(s: Saved): void {
-    if (app) renderSong(app, s);
+function showSong(s: Saved, place?: Place): void {
+    if (app) renderSong(app, s, place);
 }
 
 function route(): void {
@@ -134,18 +135,21 @@ function route(): void {
                 showHome('That share link is broken or cut short.');
                 return;
             }
+            const arrangement = got.arrangement;
             const saved = save(got.source);
+            if (got.mashup) setMashup(saved.id, saved.title, got.mashup);
             setShift(saved.id, got.shift);
             setFret(saved.id, got.fret);
             setEdits(saved.id, got.edits);
-            setArrangement(saved.id, got.arrangement);
+            setArrangement(saved.id, arrangement);
             history.replaceState(null, '', `#song=${saved.id}`);
             showSong({
                 ...saved,
+                ...(got.mashup && { mashup: got.mashup }),
                 shift: got.shift,
                 fret: got.fret,
                 edits: got.edits,
-                arrangement: got.arrangement,
+                arrangement,
             });
         });
         return;
@@ -189,10 +193,13 @@ function route(): void {
         });
         return;
     }
+    // #song=id, or #song=id&set=id&at=n from a set
     if (hash.startsWith('song=')) {
-        const found = song(hash.slice(5));
+        const q = new URLSearchParams(hash);
+        const found = song(q.get('song') ?? '');
+        const set = q.get('set');
         if (found) {
-            showSong(found);
+            showSong(found, set ? { set, at: Number(q.get('at')) || 0 } : undefined);
             return;
         }
     }

@@ -1,8 +1,16 @@
-// The sheet as shown: arranged, reharmed per occurrence, and compacted to play
+// The sheet as shown: arranged, moved by its key changes, reharmed per occurrence, and compacted to play
 
-import { arrange, type Sections } from './arrange.ts';
+import { arrange, keyIn, type Sections } from './arrange.ts';
+import { transposeChord } from './music/theory.ts';
 import type { Line } from './parse.ts';
 import { applyEdits, spots, type Edit } from './edits.ts';
+import { transposeLines } from './transpose.ts';
+
+/** a key change's key, n semitones from the song's, and whether it's spelt in flats */
+export interface Keys {
+    name: (n: number) => string;
+    flats: (n: number) => boolean;
+}
 
 export interface Block {
     id: string;
@@ -12,6 +20,10 @@ export interface Block {
     end: number;
     /** same section and same chords: plays from the first copy */
     sig: string;
+    /** semitones it's moved by the key change above it */
+    lift: number;
+    /** the key it's in, by name, once there's a key change */
+    key: string;
 }
 
 export interface View {
@@ -21,6 +33,8 @@ export interface View {
     /** each row's line in the sheet as written, -1 for added headings */
     origin: number[];
     occ: number[];
+    /** each row's key change, in semitones; edits are kept without it */
+    lift: number[];
     blocks: Block[];
 }
 
@@ -40,10 +54,16 @@ export interface Compact {
     steps: Step[];
     /** per block of the arrangement: a reharmed copy of an earlier section */
     variant: boolean[];
+    /** each row's key change, as the view's */
+    lift: number[];
 }
 
-/** an edit for one occurrence beats one for every occurrence */
-function rowEdits(view: Omit<View, 'lines'>, edits: readonly Edit[]): Edit[] {
+/** an edit for one occurrence beats one for every occurrence; under a key change it moves with the rows */
+function rowEdits(
+    view: Omit<View, 'lines'>,
+    edits: readonly Edit[],
+    keys: Keys | undefined,
+): Edit[] {
     const out: Edit[] = [];
     view.origin.forEach((line, row) => {
         if (line < 0) return;
@@ -54,7 +74,16 @@ function rowEdits(view: Omit<View, 'lines'>, edits: readonly Edit[]): Edit[] {
             const e =
                 at.find((x) => x.occ === view.occ[row]) ??
                 at.find((x) => x.occ === undefined);
-            if (e) out.push({ ...e, line: row });
+            const n = view.lift[row] ?? 0;
+            if (e)
+                out.push({
+                    ...e,
+                    line: row,
+                    chord:
+                        e.chord && n
+                            ? transposeChord(e.chord, n, keys?.flats(n) ?? false)
+                            : e.chord,
+                });
         }
     });
     return out;
@@ -65,71 +94,88 @@ export function buildView(
     sections: Sections | null,
     order: readonly string[],
     edits: readonly Edit[],
+    keys?: Keys,
 ): View {
     let raw: readonly Line[] = lines;
     let origin = lines.map((_, i) => i);
     const occ: number[] = lines.map(() => 0);
+    let lift: number[] = lines.map(() => 0);
     const blocks: Block[] = [];
+    const name = (n: number): string => keys?.name(n) ?? '';
     if (sections) {
-        const built = arrange(lines, sections, order);
-        raw = built.lines;
+        const built = arrange(
+            lines,
+            sections,
+            order,
+            keys && ((n) => `Key change · ${keys.name(n)}`),
+        );
         origin = built.origin;
-        // find where each section starts in the built sheet
+        lift = built.lift;
+        // the rows under a key change move with it
+        raw = built.lines.map((line, r) => {
+            const n = lift[r] ?? 0;
+            return n
+                ? (transposeLines([line], n, keys?.flats(n) ?? false)[0] ?? line)
+                : line;
+        });
         const seen = new Map<string, number>();
-        let row = 0;
-        for (const id of order) {
-            const s = sections.library.find((x) => x.id === id);
-            if (!s) continue;
-            const first = s.rows[0] ?? -1;
-            while (row < raw.length && origin[row] !== first) row++;
-            // a heading added for a part sits just before it
-            const start = raw[row - 1]?.kind === 'section' && origin[row - 1] === -1
-                ? row - 1
-                : row;
+        order.forEach((id, k) => {
+            const start = built.start[k] ?? -1;
+            if (start < 0) return;
             const n = seen.get(id) ?? 0;
             seen.set(id, n + 1);
-            blocks.push({ id, occ: n, start, end: start, sig: '' });
-            row++;
-        }
+            const up = lift[start] ?? 0;
+            blocks.push({ id, occ: n, start, end: start, sig: '', lift: up, key: name(up) });
+        });
         blocks.forEach((b, i) => {
             b.end = blocks[i + 1]?.start ?? raw.length;
             for (let r = b.start; r < b.end; r++) occ[r] = b.occ;
         });
     } else {
-        blocks.push({ id: 'all', occ: 0, start: 0, end: raw.length, sig: '' });
+        blocks.push({ id: 'all', occ: 0, start: 0, end: raw.length, sig: '', lift: 0, key: name(0) });
     }
-    const partial = { raw, origin, occ, blocks };
-    const shown = applyEdits(raw, rowEdits(partial, edits));
+    const partial = { raw, origin, occ, lift, blocks };
+    const shown = applyEdits(raw, rowEdits(partial, edits, keys));
     for (const b of blocks)
         b.sig = JSON.stringify(shown.slice(b.start, b.end));
     return { ...partial, lines: shown };
 }
 
-/** each different block once; steps jump back to repeats */
+/** each different block once; steps jump back to repeats. A key change is always drawn, and a section
+ *  again in a new key is drawn again, once, named by its key */
 export function compact(view: View): Compact {
     const lines: Line[] = [];
+    const lift: number[] = [];
     const firstOf = new Map<string, number>();
     // full-view row → compact row, for the blocks that are drawn
     const place = new Map<number, number>();
-    const ids = new Set<string>();
+    // the key each section was first drawn in
+    const ids = new Map<string, number>();
     view.blocks.forEach((b) => {
-        const key = `${b.id}|${b.sig}`;
+        const change = keyIn(b.id) !== null;
+        const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
         if (firstOf.has(key)) return;
         firstOf.set(key, b.start);
-        // the same section again, reharmed: say so in its heading
-        const variant = ids.has(b.id);
-        ids.add(b.id);
-        if (lines.length && lines[lines.length - 1]?.kind !== 'blank')
+        const was = ids.get(b.id);
+        const variant = !change && was !== undefined;
+        if (!ids.has(b.id)) ids.set(b.id, b.lift);
+        // the same section again: in another key, or reharmed
+        const note =
+            was !== undefined && was !== b.lift && b.key ? `in ${b.key}` : 'reharmed';
+        if (lines.length && lines[lines.length - 1]?.kind !== 'blank') {
             lines.push({ kind: 'blank' });
+            lift.push(b.lift);
+        }
         for (let r = b.start; r < b.end; r++) {
             place.set(r, lines.length);
             const line = view.lines[r];
             if (!line) continue;
             lines.push(
                 variant && r === b.start && line.kind === 'section'
-                    ? { ...line, label: `${line.label} · reharmed` }
+                    ? { ...line, label: `${line.label} · ${note}` }
                     : line,
             );
+            lift.push(view.lift[r] ?? 0);
         }
     });
     const all = spots(view.lines);
@@ -154,5 +200,5 @@ export function compact(view: View): Compact {
             firstOf.get(`${b.id}|${b.sig}`) === b.start &&
             view.blocks.some((x) => x.id === b.id && x.start < b.start),
     );
-    return { lines, steps, variant };
+    return { lines, steps, variant, lift };
 }

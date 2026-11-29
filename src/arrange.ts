@@ -1,4 +1,5 @@
-// Arrange: the song cut into sections, then put back in any order
+// Arrange: the song cut into sections, then put back in any order. An order may also hold another song's
+// sections (song/section) and key changes (key:n), which split the sheet into two keys
 
 import type { Line } from './parse.ts';
 
@@ -9,7 +10,17 @@ export interface Section {
     short: string;
     /** lines it owns, header included */
     rows: number[];
+    /** borrowed: the title of the song it comes from */
+    from?: string;
 }
+
+/** a key change in an order: from here on, n semitones from the song's key */
+export const keyToken = (n: number): string => `key:${n}`;
+export const keyIn = (token: string): number | null =>
+    token.startsWith('key:') ? Number(token.slice(4)) || 0 : null;
+/** another song's section in an order: its song's id, then the section's */
+export const borrowedSong = (token: string): string | null =>
+    token.includes('/') ? (token.split('/')[0] ?? null) : null;
 
 export interface Sections {
     /** each different section once */
@@ -37,7 +48,11 @@ const SHORT: [RegExp, string][] = [
 function shortName(label: string): string {
     const num = /(\d+)/.exec(label)?.[1] ?? '';
     for (const [re, s] of SHORT) if (re.test(label.trim())) return `${s}${num}`;
-    return label.trim().slice(0, 4);
+    // anything else: a short word whole, several by their initials ("Final Chorus" → FC)
+    const words = label.trim().split(/\s+/).filter(Boolean);
+    if (words.length > 1)
+        return words.map((w) => w[0]!.toUpperCase()).join('').slice(0, 4);
+    return label.trim().length <= 6 ? label.trim() : label.trim().slice(0, 4);
 }
 
 /** "Chorus 2", "CHORUS:", "Chorus (x2)" → "chorus" */
@@ -175,21 +190,65 @@ export function findSections(lines: readonly Line[]): Sections {
     return { library, order };
 }
 
-/** the sheet in this order; origin maps each new line to its old one */
+/** after a sheet's edited: each old section's id to the new one with the same name the same time round */
+export function sameSections(
+    before: readonly Line[],
+    after: readonly Line[],
+): Map<string, string> {
+    const ranked = (lines: readonly Line[]): [string, string][] => {
+        const seen = new Map<string, number>();
+        return findSections(lines).library.map((s) => {
+            const b = base(s.label);
+            const n = seen.get(b) ?? 0;
+            seen.set(b, n + 1);
+            return [`${b}#${n}`, s.id];
+        });
+    };
+    const now = new Map(ranked(after));
+    return new Map(
+        ranked(before).flatMap(([k, id]): [string, string][] => {
+            const to = now.get(k);
+            return to ? [[id, to]] : [];
+        }),
+    );
+}
+
+/**
+ * the sheet in this order; origin maps each new line to its old one, start is each entry's first row (-1 if it
+ * isn't there), lift each row's key change. name: a key change's divider, from its n
+ */
 export function arrange(
     lines: readonly Line[],
     sections: Sections,
     order: readonly string[],
-): { lines: Line[]; origin: number[] } {
+    name: (n: number) => string = (n) => `Key change ${n > 0 ? '+' : ''}${n}`,
+): { lines: Line[]; origin: number[]; start: number[]; lift: number[] } {
     const out: Line[] = [];
     const origin: number[] = [];
-    for (const id of order) {
-        const s = sections.library.find((x) => x.id === id);
-        if (!s) continue;
+    const start: number[] = [];
+    const lifts: number[] = [];
+    const gap = (): void => {
         if (out.length && out[out.length - 1]?.kind !== 'blank') {
             out.push({ kind: 'blank' });
             origin.push(-1);
         }
+    };
+    for (const id of order) {
+        const n = keyIn(id);
+        if (n !== null) {
+            gap();
+            start.push(out.length);
+            out.push({ kind: 'section', label: name(n), change: true });
+            origin.push(-1);
+            continue;
+        }
+        const s = sections.library.find((x) => x.id === id);
+        if (!s) {
+            start.push(-1);
+            continue;
+        }
+        gap();
+        start.push(out.length);
         // a part with no heading of its own still gets one
         if (lines[s.rows[0] ?? -1]?.kind !== 'section') {
             out.push({ kind: 'section', label: s.label });
@@ -206,5 +265,15 @@ export function arrange(
         out.pop();
         origin.pop();
     }
-    return { lines: out, origin };
+    // every row takes the key change above it
+    let at = 0;
+    let now = 0;
+    const marks = order
+        .map((id, k) => ({ n: keyIn(id), row: start[k] ?? -1 }))
+        .filter((m): m is { n: number; row: number } => m.n !== null);
+    for (let r = 0; r < out.length; r++) {
+        while (at < marks.length && marks[at]!.row <= r) now = marks[at++]!.n;
+        lifts.push(now);
+    }
+    return { lines: out, origin, start, lift: lifts };
 }

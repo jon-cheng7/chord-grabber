@@ -9,7 +9,8 @@ export interface Piece {
 }
 
 export type Line =
-    | { kind: 'section'; label: string }
+    /** change: a key change's divider, not a section of the song */
+    | { kind: 'section'; label: string; change?: boolean }
     | { kind: 'blank' }
     /** unbreakable word groups, so wrapping never splits a chord from its syllable */
     | { kind: 'lyric'; units: Piece[][]; chords: boolean }

@@ -1,0 +1,96 @@
+// Mashup: another song's sections brought into this one make a song of its own, neither host nor import. Its
+// sheet is the host's with the borrowed sections written in under their own headings, already in the host's key
+// and with their reharm as plain chords, so from then on it reads, reharms and shares like any other song
+
+import { borrowedSong, findSections, keyIn, sameSections, type Section } from './arrange.ts';
+import { sheetText } from './editor.ts';
+import { applyEdits } from './edits.ts';
+import { keyDistance, usesFlats } from './music/theory.ts';
+import { parseSheet, type Line } from './parse.ts';
+import { sheetKey } from './reharm.ts';
+import type { Saved } from './store.ts';
+import { transposeLines } from './transpose.ts';
+
+/** another song's sections, ready to borrow: ids song/section */
+export function borrowable(other: Saved): Section[] {
+    return findSections(parseSheet(other.sheet)).library.map((s) => ({
+        ...s,
+        id: `${other.id}/${s.id}`,
+        from: other.title,
+    }));
+}
+
+export interface Mashup {
+    sheet: string;
+    /** the order with every borrowed section pointing at its copy in the new sheet */
+    order: string[];
+    /** the titles of the songs borrowed from, in the order they first come */
+    from: string[];
+}
+
+/** the host's sheet with the sections its order borrows written in; null if none could be found */
+export function mashUp(
+    host: Saved,
+    lines: readonly Line[],
+    /** the key the host is written in */
+    key: string | null,
+    order: readonly string[],
+    find: (id: string) => Saved | null,
+): Mashup | null {
+    const used = [...new Set(order.filter((t) => borrowedSong(t)))];
+    const extra: Line[] = [];
+    // each borrowed section's heading in the new sheet
+    const heading = new Map<string, string>();
+    const from: string[] = [];
+    for (const t of used) {
+        const [id, part] = t.split('/');
+        const other = find(id ?? '');
+        if (!other) continue;
+        const theirs = parseSheet(other.sheet);
+        const section = findSections(theirs).library.find((x) => x.id === part);
+        if (!section) continue;
+        // its reharm as it plays every time round, into the host's key the short way
+        const own = applyEdits(
+            theirs,
+            (other.edits ?? []).filter((e) => !e.occ),
+        );
+        const was = sheetKey(other.key, theirs, other.capo);
+        const n = key && was ? keyDistance(was, key) : 0;
+        const moved = transposeLines(own, n, key ? usesFlats(key, 0) : false);
+        // a heading reads back only up to 40 characters
+        const label = `${section.label} · ${other.title}`.slice(0, 40).trim();
+        extra.push({ kind: 'blank' }, { kind: 'section', label });
+        for (const r of section.rows) {
+            const line = moved[r];
+            if (line && line.kind !== 'section') extra.push(line);
+        }
+        heading.set(t, label);
+        if (!from.includes(other.title)) from.push(other.title);
+    }
+    if (!heading.size) return null;
+
+    const sheet = `${host.sheet.replace(/\s+$/, '')}\n${sheetText(extra)}`;
+    const next = parseSheet(sheet);
+    const library = findSections(next).library;
+    // the host's own sections by name; each borrowed one by its heading, the nth of a name for the nth used
+    const own = sameSections(lines, next);
+    const taken = new Map<string, number>();
+    const copy = new Map<string, string>();
+    for (const t of used) {
+        const label = heading.get(t);
+        if (!label) continue;
+        const k = taken.get(label) ?? 0;
+        taken.set(label, k + 1);
+        const hit = library.filter((x) => x.label === label)[k];
+        if (hit) copy.set(t, hit.id);
+    }
+    return {
+        sheet,
+        order: order.flatMap((t): string[] => {
+            if (keyIn(t) !== null) return [t];
+            const to = borrowedSong(t) ? copy.get(t) : own.get(t);
+            return to ? [to] : [];
+        }),
+        from,
+    };
+}

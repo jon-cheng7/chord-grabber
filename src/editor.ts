@@ -1,4 +1,4 @@
-// Edit lyrics and chords: the sheet as plain chords over lyrics
+// Edit the song: its title, artist, and the sheet as plain chords over lyrics
 
 import { popIn, popOut } from './animate.ts';
 import type { Line } from './parse.ts';
@@ -73,50 +73,83 @@ export function closeEditor(): void {
     shut?.();
 }
 
-export function openEditor(o: {
+/** what the editor changes */
+export interface Edited {
+    title: string;
+    artist: string;
     text: string;
-    save: (text: string) => void;
+}
+
+/** save: only when something changed, with all three as they now stand */
+export function openEditor(o: {
+    song: Edited;
+    save: (next: Edited) => void;
 }): void {
     const box = el('div', 'cg-editor');
     box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-label', 'Edit lyrics and chords');
+    box.setAttribute('aria-label', 'Edit the song');
     const close = (): void => {
         shut = null;
         document.documentElement.classList.remove('cg-locked');
         popOut(box, () => box.remove());
     };
 
+    /** a labelled one-line field */
+    const field = (label: string, value: string): [HTMLLabelElement, HTMLInputElement] => {
+        const wrap = el('label', 'cg-editor-field');
+        const input = el('input', 'cg-typed-input');
+        input.value = value;
+        input.autocomplete = 'off';
+        input.maxLength = 80;
+        wrap.append(el('span', 'cg-pop-label', label), input);
+        return [wrap, input];
+    };
+    const [titleField, title] = field('TITLE', o.song.title);
+    const [artistField, artist] = field('ARTIST', o.song.artist);
     const area = el('textarea', 'cg-editor-text');
-    area.value = o.text;
+    area.value = o.song.text;
     area.spellcheck = false;
     area.autocapitalize = 'off';
     area.wrap = 'off';
+    area.setAttribute('aria-label', 'Lyrics and chords');
 
+    const now = (): Edited => ({
+        title: title.value.trim() || o.song.title,
+        artist: artist.value.trim(),
+        text: area.value,
+    });
+    const changed = (): boolean => {
+        const n = now();
+        return n.title !== o.song.title || n.artist !== o.song.artist || n.text !== o.song.text;
+    };
     const save = button(
         'SAVE',
         () => {
-            o.save(area.value);
+            o.save(now());
             close();
         },
         'cg-btn cg-btn-primary',
     );
     save.disabled = true;
-    area.addEventListener('input', () => {
-        save.disabled = area.value === o.text;
-    });
+    for (const input of [title, artist, area])
+        input.addEventListener('input', () => {
+            save.disabled = !changed();
+        });
 
     const head = el('div', 'cg-editor-head');
     head.append(
         button('CANCEL', close),
-        el('p', 'cg-chooser-title', 'Edit lyrics & chords'),
+        el('p', 'cg-chooser-title', 'Edit song'),
         save,
     );
+    const details = el('div', 'cg-editor-details');
+    details.append(titleField, artistField);
     const help = el(
         'p',
         'cg-editor-help',
         'Chords go on the line above their words. Section names in [brackets]. Written in the original key.',
     );
-    box.append(head, help, area);
+    box.append(head, details, help, area);
     // the song behind mustn't scroll while selection handles are dragged
     document.documentElement.classList.add('cg-locked');
     shut = close;

@@ -1,6 +1,7 @@
-// Saved songs, collections and settings, this device only
+// Saved songs, sets and settings, this device only
 
 import type { Edit } from './edits.ts';
+import type { Groove } from './groove.ts';
 import type { SongSource } from './ug.ts';
 
 export interface Saved extends SongSource {
@@ -14,6 +15,10 @@ export interface Saved extends SongSource {
     edits?: Edit[];
     /** section ids in playing order; absent for the sheet's own */
     arrangement?: string[] | null;
+    /** how playing loops each chord: pattern, time signature, tempo */
+    groove?: Groove;
+    /** a mashup, a song of its own: the titles of the songs it's made of, host first */
+    mashup?: string[];
 }
 
 const SONGS = 'cg-songs';
@@ -71,9 +76,9 @@ export function save(source: SongSource): Saved {
     return saved;
 }
 
-/** newest first; songs in a collection are never dropped */
+/** newest first; songs in a set are never dropped */
 function trim(list: Saved[]): Saved[] {
-    const kept = new Set(collections().flatMap((c) => c.songs));
+    const kept = new Set(sets().flatMap((s) => s.entries.map((e) => e.song)));
     return list.filter((s, i) => i < MAX_SONGS || kept.has(s.id));
 }
 
@@ -90,6 +95,13 @@ export function setShift(id: string, shift: number): void {
     write(
         SONGS,
         songs().map((s) => (s.id === id ? { ...s, shift } : s)),
+    );
+}
+
+export function setGroove(id: string, groove: Groove): void {
+    write(
+        SONGS,
+        songs().map((s) => (s.id === id ? { ...s, groove } : s)),
     );
 }
 
@@ -119,6 +131,51 @@ export function updateSheet(
     return updated;
 }
 
+/** a song's sheet was edited: its orders, its own and its set entries', follow the moved ids; a section gone
+ *  from it leaves them, and an order with no sections left goes back to as written */
+export function renameSections(songId: string, moved: Map<string, string>): void {
+    const follow = (order: string[] | null | undefined): string[] | null | undefined => {
+        if (!order) return order;
+        const next = order.flatMap((t): string[] => {
+            if (t.startsWith('key:')) return [t];
+            const to = moved.get(t);
+            return to ? [to] : [];
+        });
+        return next.some((t) => !t.startsWith('key:')) ? next : null;
+    };
+    write(
+        SONGS,
+        songs().map((s) =>
+            s.id === songId ? { ...s, arrangement: follow(s.arrangement) } : s,
+        ),
+    );
+    writeSets(
+        sets().map((set) => ({
+            ...set,
+            entries: set.entries.map((e) =>
+                e.song === songId && e.arrangement !== undefined
+                    ? { ...e, arrangement: follow(e.arrangement) }
+                    : e,
+            ),
+        })),
+    );
+}
+
+export function setDetails(id: string, title: string, artist: string): void {
+    write(
+        SONGS,
+        songs().map((s) => (s.id === id ? { ...s, title, artist } : s)),
+    );
+}
+
+/** a mashup's name and the songs it's made of */
+export function setMashup(id: string, title: string, made: string[]): void {
+    write(
+        SONGS,
+        songs().map((s) => (s.id === id ? { ...s, title, mashup: made } : s)),
+    );
+}
+
 export function setArrangement(id: string, order: string[] | null): void {
     write(
         SONGS,
@@ -138,78 +195,138 @@ export function remove(id: string): void {
         SONGS,
         songs().filter((s) => s.id !== id),
     );
-    writeCollections(
-        collections().map((c) => ({
-            ...c,
-            songs: c.songs.filter((x) => x !== id),
+    writeSets(
+        sets().map((s) => ({
+            ...s,
+            entries: s.entries.filter((e) => e.song !== id),
         })),
     );
 }
 
-export interface Collection {
+/** a song in a set, in the key it's played there */
+export interface Entry {
+    song: string;
+    /** semitones from the sheet, as heard: the song's own when it was added */
+    shift: number;
+    /** its own order here, borrowed sections and key changes too; absent for the song's own, null as written */
+    arrangement?: string[] | null;
+}
+
+export interface Setlist {
     id: string;
     name: string;
-    /** song ids, in the order they were added */
-    songs: string[];
+    /** in playing order; a song may come round twice */
+    entries: Entry[];
     added: number;
 }
 
+const SETS = 'cg-sets';
+// before sets there were collections: song ids in the order they were added
 const COLLECTIONS = 'cg-collections';
 
-export function collections(): Collection[] {
-    return read<Collection[]>(COLLECTIONS, []);
-}
-
-function writeCollections(list: Collection[]): void {
-    write(COLLECTIONS, list);
-}
-
-export function addCollection(name: string): Collection {
-    const made: Collection = {
-        id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-        name,
-        songs: [],
-        added: Date.now(),
-    };
-    writeCollections([made, ...collections()]);
+export function sets(): Setlist[] {
+    const kept = read<Setlist[] | null>(SETS, null);
+    if (kept) return kept;
+    const old = read<{ id: string; name: string; songs: string[]; added: number }[]>(
+        COLLECTIONS,
+        [],
+    );
+    const made = old.map((c) => ({
+        id: c.id,
+        name: c.name,
+        added: c.added,
+        entries: c.songs.map((id) => entry(id)),
+    }));
+    writeSets(made);
     return made;
 }
 
-export function renameCollection(id: string, name: string): void {
-    writeCollections(
-        collections().map((c) => (c.id === id ? { ...c, name } : c)),
-    );
+function writeSets(list: Setlist[]): void {
+    write(SETS, list);
 }
 
-export function removeCollection(id: string): void {
-    writeCollections(collections().filter((c) => c.id !== id));
+/** a song as it joins a set: in its own key */
+const entry = (id: string): Entry => ({ song: id, shift: song(id)?.shift ?? 0 });
+
+const change = (id: string, f: (s: Setlist) => Setlist): void =>
+    writeSets(sets().map((s) => (s.id === id ? f(s) : s)));
+
+export function addSet(name: string): Setlist {
+    const made: Setlist = {
+        id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        entries: [],
+        added: Date.now(),
+    };
+    writeSets([made, ...sets()]);
+    return made;
 }
 
-export function setInCollection(id: string, songId: string, on: boolean): void {
-    writeCollections(
-        collections().map((c) => {
-            if (c.id !== id) return c;
-            const rest = c.songs.filter((x) => x !== songId);
-            return { ...c, songs: on ? [...rest, songId] : rest };
-        }),
-    );
+export function renameSet(id: string, name: string): void {
+    change(id, (s) => ({ ...s, name }));
 }
 
-/** from a file: the same collection again gains its songs, a new one is added */
-export function restoreCollection(file: Collection): void {
-    const list = collections();
-    const old = list.find((c) => c.id === file.id);
-    if (!old) {
-        writeCollections([{ ...file, added: Date.now() }, ...list]);
+export function removeSet(id: string): void {
+    writeSets(sets().filter((s) => s.id !== id));
+}
+
+/** on: the song joins at the end; off: its last time round leaves */
+export function setInSet(id: string, songId: string, on: boolean): void {
+    change(id, (s) => {
+        if (on) return { ...s, entries: [...s.entries, entry(songId)] };
+        const last = s.entries.map((e) => e.song).lastIndexOf(songId);
+        return last < 0 ? s : { ...s, entries: s.entries.filter((_, i) => i !== last) };
+    });
+}
+
+/** the whole order at once: after a drag, or one taken out */
+export function setEntries(id: string, entries: Entry[]): void {
+    change(id, (s) => ({ ...s, entries }));
+}
+
+/** a set's entry plays another song now, in the same key, with that song's own order */
+export function setEntrySong(id: string, at: number, songId: string): void {
+    change(id, (s) => ({
+        ...s,
+        entries: s.entries.map((e, i) =>
+            i === at ? { song: songId, shift: e.shift } : e,
+        ),
+    }));
+}
+
+export function setEntryArrangement(
+    id: string,
+    at: number,
+    arrangement: string[] | null,
+): void {
+    change(id, (s) => ({
+        ...s,
+        entries: s.entries.map((e, i) => (i === at ? { ...e, arrangement } : e)),
+    }));
+}
+
+export function setEntryShift(id: string, at: number, shift: number): void {
+    change(id, (s) => ({
+        ...s,
+        entries: s.entries.map((e, i) => (i === at ? { ...e, shift } : e)),
+    }));
+}
+
+/** a set's entry, if it's still this song */
+export function entryAt(id: string, at: number, songId: string): { set: Setlist; entry: Entry } | null {
+    const set = sets().find((s) => s.id === id);
+    const e = set?.entries[at];
+    return set && e?.song === songId ? { set, entry: e } : null;
+}
+
+/** from a file: the same set again takes the file's order, a new one is added */
+export function restoreSet(file: Setlist): void {
+    const list = sets();
+    if (!list.some((s) => s.id === file.id)) {
+        writeSets([{ ...file, added: Date.now() }, ...list]);
         return;
     }
-    const merged = [
-        ...old.songs,
-        ...file.songs.filter((x) => !old.songs.includes(x)),
-    ];
-    writeCollections(
-        list.map((c) => (c.id === old.id ? { ...c, songs: merged } : c)),
-    );
+    change(file.id, (s) => ({ ...s, name: file.name, entries: file.entries }));
 }
 
 export function textSize(): number {

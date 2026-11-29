@@ -35,7 +35,13 @@ export function renderSheet(
         const i = origin?.[row] ?? row;
         switch (line.kind) {
             case 'section':
-                out.append(el('h2', 'cg-section', line.label));
+                out.append(
+                    el(
+                        'h2',
+                        line.change ? 'cg-section cg-keychange' : 'cg-section',
+                        line.label,
+                    ),
+                );
                 break;
             case 'blank':
                 out.append(el('div', 'cg-blank'));
