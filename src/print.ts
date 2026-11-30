@@ -1,5 +1,5 @@
-// Print: everything it can do to fit one sheet of letter paper, shrinking the type and the margins only so far that it
-// still reads; past that, more pages at a size that does. A section never breaks across pages, and on one page it
+// Print: one sheet of letter paper, the type as big as fills it. Shrinks the type and the margins only so far that
+// it still reads; past that, more pages at a size that does. A section never breaks across pages, and on one page it
 // breaks across columns only when that's what makes it fit
 
 import type { SongSource } from './ug.ts';
@@ -19,14 +19,16 @@ interface Fit {
     split: boolean;
 }
 
-// biggest type first; at each size one column, then two, narrower margins, and only then sections split across columns
-const SIZES = [15, 14, 13, 12, 11, 10];
+// the type's range on one page, in px: from as big as still looks like a chord sheet down to as small as still reads
+const BIGGEST = 24;
+const SMALLEST = 10;
 const MARGINS = [0.5, 0.4, 0.3];
-const TRIES: Fit[] = SIZES.flatMap((px) =>
-    [false, true].flatMap((split) =>
-        [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, px, margin, split }))),
-    ),
+/** every way to lay out the page, each to be grown as big as it fits */
+const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
+    [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, margin, split }))),
 );
+/** px a layout must win by to be worth it: sections split across columns, then narrower margins */
+const cost = (f: Fit): number => (f.split ? 1 : 0) + (0.5 - f.margin) * 5;
 // 10px is as small as it goes: past that, more pages at a size that reads, each section whole on one
 const FALLBACK: Fit = { cols: 2, px: 12, margin: 0.4, split: false };
 
@@ -74,10 +76,29 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
     };
     // overflow shows up as extra columns off to the right
     const fits = (): boolean => body.scrollWidth <= body.clientWidth + 1;
-    const fit = TRIES.find((t) => {
-        set(t, true);
+    const fitsAt = (f: Fit): boolean => {
+        set(f, true);
         return fits();
-    });
+    };
+    /** a layout at the biggest type it fits, to a quarter px; null when not even the smallest does */
+    const grow = (l: Omit<Fit, 'px'>): Fit | null => {
+        if (!fitsAt({ ...l, px: SMALLEST })) return null;
+        if (fitsAt({ ...l, px: BIGGEST })) return { ...l, px: BIGGEST };
+        let lo = SMALLEST;
+        let hi = BIGGEST;
+        while (hi - lo > 0.25) {
+            const mid = (lo + hi) / 2;
+            if (fitsAt({ ...l, px: mid })) lo = mid;
+            else hi = mid;
+        }
+        return { ...l, px: lo };
+    };
+    let fit: Fit | null = null;
+    for (const l of LAYOUTS) {
+        const f = grow(l);
+        if (f && (!fit || f.px - cost(f) > fit.px - cost(fit))) fit = f;
+    }
+    if (fit) set(fit, true);
     if (!fit) set(FALLBACK, false);
     page.classList.remove('cg-print-measure');
     page.style.width = '';
