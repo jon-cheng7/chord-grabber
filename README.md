@@ -12,7 +12,14 @@ Songs come in three ways, all ending up on this site:
 
 ## Editing
 
-**Edit song** in the menu changes the title, the artist, and the sheet as plain chords over lyrics. Reharm stays on the lines that didn't change, and arrangements follow their sections by name. A mashup you rename keeps that name when it gains more sections.
+**Edit song** in the menu edits the sheet where it's drawn, in the key it's played in (`src/edit-mode.ts`, the edits themselves in `src/sheet-edit.ts`):
+
+- Tap a chord to rename it, move it a letter or a word either way, or delete it. Typed or picked from the song's own chords.
+- Tap a letter to put a new chord on it: two on one word, or one in the gap between words, is fine.
+- ⋯ at the end of a line edits its words (its chords stay on the words they were on), adds a line of words or of chords after it, starts a section there, or deletes it. A line of chords is an instrumental: tap its empty end for one more chord.
+- Tap a heading to rename it, add words, chords or a section after it, or delete the section.
+
+Each change saves at once, with undo. Reharm stays on the lines that didn't change, wherever they moved, and arrangements follow their sections, renamed or not. The forms sit in a panel at the foot of the screen, above a phone's keyboard; nothing scrolls sideways. **EDIT AS TEXT** in that panel opens the title, the artist and the whole sheet as plain chords over lyrics, for a computer or pasting a sheet in. A line whose chords can't line up in columns (two on one syllable, one between words) is written with its chords in the words, `A[C]ma[G]zing`, and reads back exactly. A mashup you rename keeps that name when it gains more sections.
 
 ## Sets
 
@@ -46,6 +53,8 @@ src/store.ts     saved songs, sets and settings, on the device
 src/library.ts   home's library: sets, saved songs, files in and out
 src/sort.ts      drag a list's rows into a new order
 src/mashup.ts    a mashup: a song of its own, made from this one and another's sections
+src/edit-mode.ts edit mode: the sheet edited where it's drawn, its forms in a panel
+src/sheet-edit.ts the edits edit mode makes: chords, words, lines, sections
 src/audio.ts     the chord sounds, voice-led from chord to chord
 src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
 ```

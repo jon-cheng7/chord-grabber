@@ -11,6 +11,8 @@ import {
 import { borrowedSong, findSections, keyIn, sameSections } from './arrange.ts';
 import { borrowable, mashUp } from './mashup.ts';
 import { closeEditor, openEditor, sheetText } from './editor.ts';
+import { editMode } from './edit-mode.ts';
+import type { Change } from './sheet-edit.ts';
 import { closeArranger, openArranger } from './arranger.ts';
 import { closeChooser, openChooser, type ChoiceGroup } from './chooser.ts';
 import { chordAt, spots, type Edit } from './edits.ts';
@@ -131,6 +133,8 @@ interface Snap {
 }
 
 let kept: { id: string; past: Snap[]; future: Snap[] } | null = null;
+/** the song being edited on the sheet: kept while it's drawn again after each change */
+let editing: string | null = null;
 
 function history(id: string): { past: Snap[]; future: Snap[] } {
     if (kept?.id !== id) kept = { id, past: [], future: [] };
@@ -461,7 +465,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             items: [
                 {
                     label: 'Edit song',
-                    pick: () => editSheet(),
+                    pick: () => startEdit(),
                 },
             ],
         },
@@ -954,6 +958,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         { passive: true },
     );
     sheet.addEventListener('touchend', (e) => {
+        // editing: a sideways drag is a slip, never a change of song
+        if (editing === s.id) return;
         const t = e.changedTouches[0];
         if (!t) return;
         const dx = t.clientX - startX;
@@ -993,6 +999,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             tapStep(e.target as Element);
             return;
         }
+        if (editing === s.id) {
+            edit?.tap(e);
+            return;
+        }
         if ((e.target as Element).closest('.cg-keychange')) {
             openOrder();
             return;
@@ -1025,6 +1035,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             redo();
             return;
         }
+        if (editing === s.id && !stepping) return;
         if (stepping) {
             // pedals send these too
             if ([' ', 'ArrowRight', 'PageDown', 'Enter'].includes(e.key)) {
@@ -1054,6 +1065,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     addEventListener('resize', resize);
     addEventListener('scroll', pin, { passive: true });
     leaveSong = () => {
+        edit?.remove();
+        edit = null;
         shapes.remove();
         closeArranger();
         closeEditor();
@@ -1072,21 +1085,48 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
 
     // playing draws each different section once and jumps back for repeats
     let packed: Compact | null = null;
+    let edit: ReturnType<typeof editMode> | null = null;
     const draw = (): void => {
         harmony = null;
         // key, capo or simplify may have changed what each shape is
         shapes.refresh();
         packed = stepping ? compact(current()) : null;
+        // editing: the sheet as written, in the key it's played in, chords by their real names
+        const editNow = editing === s.id && !stepping;
         sheet.replaceChildren(
             renderSheet(
-                packed ? display(packed.lines, packed.lift) : shown(),
+                packed
+                    ? display(packed.lines, packed.lift)
+                    : editNow
+                      ? transposeLines(lines, look(), flatsNow())
+                      : shown(),
             ),
         );
-        sheet.classList.toggle('cg-reharm', reharm);
+        sheet.classList.toggle('cg-reharm', reharm && !editNow);
+        sheet.classList.toggle('cg-editing', editNow);
+        if (editNow) {
+            edit ??= editMode({
+                sheet,
+                lines,
+                show,
+                store,
+                chords: () => [...new Set(spots(lines).map((x) => show(x.chord)))],
+                save: saveLines,
+                asText: () => editSheet(),
+                done: () => {
+                    editing = null;
+                    draw();
+                },
+            });
+            edit.decorate();
+        } else {
+            edit?.remove();
+            edit = null;
+        }
         syncTools();
         syncHistory();
         syncOrder(stepping ? (steps()[cursor]?.block ?? -1) : -1);
-        if (reharm && !stepping) decorate();
+        if (reharm && !stepping && !editNow) decorate();
         if (stepping) mark();
         keyText.textContent = keyLabel();
         fillPicker();
@@ -1414,6 +1454,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     };
     /** at: a chord's row:piece in the full sheet, else the first on screen */
     const startStep = (at?: string): void => {
+        // playing ends editing
+        if (editing === s.id) editing = null;
         if (melody?.armed()) {
             const m = melody;
             void m.begin().then((ok) => {
@@ -1550,6 +1592,37 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     /** a change worth a second chance: the message carries an undo */
     const toastUndo = (text: string): void =>
         toast(text, { label: 'UNDO', run: undo });
+
+    /** edit mode: the sheet edited where it's drawn */
+    const startEdit = (): void => {
+        if (stepping) stopStep();
+        closeChooser();
+        editing = s.id;
+        draw();
+    };
+    /** a change from edit mode, saved as the text editor saves: reharm stays on the lines it was on, wherever
+     *  they moved, and orders follow their sections */
+    function saveLines(c: Change, why: string): void {
+        record(why);
+        const kept = edits.flatMap((e) => {
+            const to = c.from.indexOf(e.line);
+            return to >= 0 && JSON.stringify(lines[e.line]) === JSON.stringify(c.lines[to])
+                ? [{ ...e, line: to }]
+                : [];
+        });
+        const before = new Set(findSections(lines).library.map((x) => x.id));
+        const moved = new Map<string, string>();
+        for (const x of findSections(c.lines).library) {
+            const was = String(c.from[Number(x.id)] ?? -1);
+            if (before.has(was)) moved.set(was, x.id);
+        }
+        updateSheet(s.id, sheetText(c.lines), kept, song(s.id)?.arrangement ?? null);
+        renameSections(s.id, moved);
+        const fresh = song(s.id);
+        const y = scrollY;
+        if (fresh) renderSong(app, fresh, place);
+        scrollTo({ top: y, behavior: 'instant' });
+    }
 
     const editSheet = (): void => {
         if (stepping) stopStep();

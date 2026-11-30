@@ -34,19 +34,20 @@ export function renderSheet(
     lines.forEach((line, row) => {
         const i = origin?.[row] ?? row;
         switch (line.kind) {
-            case 'section':
-                out.append(
-                    el(
-                        'h2',
-                        line.change
-                            ? 'cg-section cg-keychange'
-                            : line.jump
-                              ? 'cg-section cg-jump'
-                              : 'cg-section',
-                        line.label,
-                    ),
+            case 'section': {
+                const head = el(
+                    'h2',
+                    line.change
+                        ? 'cg-section cg-keychange'
+                        : line.jump
+                          ? 'cg-section cg-jump'
+                          : 'cg-section',
+                    line.label,
                 );
+                head.dataset.row = String(row);
+                out.append(head);
                 break;
+            }
             case 'blank':
                 out.append(el('div', 'cg-blank'));
                 break;

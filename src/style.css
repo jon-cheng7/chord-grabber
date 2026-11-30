@@ -1042,6 +1042,144 @@ body:has(.cg-has-stepbar) .cg-toast {
     }
 }
 
+/* Edit mode: the sheet edited where it's drawn, its forms in a panel at the foot */
+
+.cg-editing {
+    padding-bottom: 16rem;
+}
+
+.cg-editing .cg-words,
+.cg-editing .cg-plain {
+    cursor: text;
+}
+
+.cg-editing .cg-chord:not(:empty),
+.cg-editing .cg-section,
+.cg-editing .cg-line-chords {
+    cursor: pointer;
+}
+
+/* headings take a tap: underlined, like a link */
+.cg-editing .cg-section {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.3em;
+}
+
+/* what the panel is about: a word, its chord, a line or a heading, lit orange */
+.cg-editing .cg-edit-on,
+.cg-editing .cg-edit-on .cg-words,
+.cg-editing .cg-edit-on .cg-plain,
+.cg-editing .cg-edit-on .cg-chord {
+    color: #ff9f6b;
+}
+
+.cg-editing .cg-piece.cg-edit-on .cg-words,
+.cg-editing .cg-plain.cg-edit-on {
+    text-decoration: underline 2px #ff9f6b;
+    text-underline-offset: 0.25em;
+}
+
+/* ⋯ at the end of each line */
+.cg-edit-more {
+    align-self: center;
+    margin-left: 0.4em;
+    padding: 0 0.45em;
+    border: 1px solid var(--cg-line);
+    border-radius: 6px;
+    background: none;
+    color: var(--cg-muted);
+    font: 600 0.75em var(--cg-mono);
+    line-height: 1.6;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.cg-edit-panel {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 4;
+    display: grid;
+    gap: 0.5rem;
+    max-height: 60dvh;
+    margin: 0 auto;
+    padding: 0.7rem var(--cg-pad) calc(0.8rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border-top: 1px solid var(--cg-line);
+    background: rgba(10, 10, 10, 0.97);
+}
+
+@media (min-width: 760px) {
+    .cg-edit-panel {
+        max-width: 44rem;
+        border: 1px solid var(--cg-line);
+        border-bottom: 0;
+        border-radius: 12px 12px 0 0;
+    }
+}
+
+.cg-edit-panel .cg-panel-label {
+    margin: 0;
+}
+
+.cg-edit-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+/* EDITING sits left, its buttons right */
+.cg-edit-row > .cg-panel-label:first-child {
+    margin-right: auto;
+}
+
+.cg-edit-hint {
+    margin: 0;
+    color: var(--cg-muted);
+    font-size: 0.8rem;
+}
+
+.cg-edit-input,
+.cg-edit-words {
+    flex: 1;
+    min-width: 0;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--cg-line);
+    border-radius: 10px;
+    background: #0d0d0d;
+    color: var(--cg-fg);
+    font: 16px/1.4 var(--cg-mono);
+}
+
+.cg-edit-words {
+    width: 100%;
+    resize: vertical;
+    font-family: var(--cg-sans);
+}
+
+.cg-edit-input:focus,
+.cg-edit-words:focus {
+    border-color: var(--cg-accent);
+    outline: none;
+}
+
+.cg-edit-input.cg-edit-bad {
+    border-color: #ff6b6b;
+}
+
+.cg-edit-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.cg-edit-pick {
+    color: var(--cg-accent);
+    letter-spacing: 0;
+}
+
 /* Print */
 
 .cg-print {

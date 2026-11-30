@@ -17,7 +17,8 @@ export type Line =
     | { kind: 'chords'; items: Piece[] }
     | { kind: 'tab'; text: string };
 
-interface Placed {
+/** a chord at a column of its line */
+export interface Placed {
     col: number;
     name: string;
 }
@@ -108,10 +109,12 @@ function scanPlain(line: string): Scanned {
     };
 }
 
-/** chords over a lyric line → pieces split at chord columns, grouped into words */
-export function pair(lyric: string, chords: Placed[]): Piece[][] {
+/** chords over a lyric line → pieces split at chord columns, grouped into words. snap: a chord a column or two
+ *  left of a word moves onto it, as hand-spaced sheets mean; chords placed exactly (inline, or edited) don't */
+export function pair(lyric: string, chords: Placed[], snap = true): Piece[][] {
     // a chord a column or two left of its word belongs to that word
     const snapped = chords.map((c) => {
+        if (!snap) return c;
         let col = c.col;
         while (col - c.col < SNAP && lyric[col] === ' ') col++;
         const taken = chords.some((o) => o !== c && o.col === col);
@@ -164,6 +167,24 @@ function chordItems(scan: Scanned): Piece[] {
     return items;
 }
 
+// a chord written into the words: A[C]mazing
+const INLINE = /\[([^\]\s]{1,16})\]/g;
+
+/** words with chords written into them, where they fall exactly; null when the line isn't that */
+function scanInline(line: string): { bare: string; chords: Placed[] } | null {
+    const marks = [...line.matchAll(INLINE)];
+    if (!marks.length || !marks.every((m) => isChord(m[1] ?? ''))) return null;
+    const bare = line.replace(INLINE, '');
+    if (!bare.trim()) return null;
+    const chords: Placed[] = [];
+    let cut = 0;
+    for (const m of marks) {
+        chords.push({ col: m.index - cut, name: m[1] ?? '' });
+        cut += m[0].length;
+    }
+    return { bare, chords };
+}
+
 function scanLine(line: string, marked: boolean): Scanned {
     if (!marked) return scanPlain(line);
     const scan = scanMarked(line);
@@ -200,12 +221,19 @@ export function parseSheet(source: string): Line[] {
             continue;
         }
 
+        const inline = marked ? null : scanInline(line);
+        if (inline) {
+            lines.push({ kind: 'lyric', units: pair(inline.bare, inline.chords, false), chords: true });
+            continue;
+        }
+
         const scan = scanLine(line, marked);
         if (scan.chordOnly) {
             const next = (raw[i + 1] ?? '').replace(/\t/g, '    ').trimEnd();
             const nextScan = scanLine(next, marked);
             const lyricNext =
                 next.trim() !== '' &&
+                (marked || !scanInline(next)) &&
                 !SECTION.test(next) &&
                 !nextScan.chordOnly &&
                 !(TAB.test(next) && next.includes('-'));

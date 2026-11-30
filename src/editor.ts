@@ -1,23 +1,49 @@
 // Edit the song: its title, artist, and the sheet as plain chords over lyrics
 
 import { popIn, popOut } from './animate.ts';
-import type { Line } from './parse.ts';
+import { parseSheet, type Line } from './parse.ts';
 
-/** parsed lines back to text anyone can edit: chords above their words */
+/** a line with chords as two lines, chords over their words; a long chord pushes the next one along */
+function columns(line: Extract<Line, { kind: 'lyric' }>): string[] {
+    let chords = '';
+    let words = '';
+    for (const p of line.units.flat()) {
+        if (p.chord) {
+            const at = chords ? Math.max(words.length, chords.length + 1) : words.length;
+            chords = chords.padEnd(at) + p.chord;
+        }
+        words += p.text;
+    }
+    return [chords.trimEnd(), words.trimEnd()];
+}
+
+/** the same line with its chords written into the words, where each falls exactly: A[C]mazing */
+const inline = (line: Extract<Line, { kind: 'lyric' }>): string =>
+    line.units
+        .flat()
+        .map((p) => (p.chord ? `[${p.chord}]` : '') + p.text)
+        .join('')
+        .trimEnd();
+
+/** parsed lines back to text anyone can edit: chords above their words, or written into them where columns
+ *  can't hold them (two on one syllable, one between words) */
 export function sheetText(lines: readonly Line[]): string {
     const out: string[] = [];
-    for (const line of lines) {
+    lines.forEach((line, i) => {
         if (line.kind === 'section') out.push(`[${line.label}]`);
         else if (line.kind === 'blank') out.push('');
         else if (line.kind === 'tab') out.push(line.text);
-        else if (line.kind === 'chords')
+        else if (line.kind === 'chords') {
             out.push(
                 line.items
                     .map((p) => p.chord ?? p.text)
                     .filter(Boolean)
                     .join(' '),
             );
-        else if (!line.chords)
+            // words under a line of chords would read as sung to them: a blank keeps them apart
+            const next = lines[i + 1];
+            if (next?.kind === 'lyric' && !next.chords) out.push('');
+        } else if (!line.chords)
             out.push(
                 line.units
                     .flat()
@@ -26,21 +52,13 @@ export function sheetText(lines: readonly Line[]): string {
                     .trimEnd(),
             );
         else {
-            let chords = '';
-            let words = '';
-            for (const p of line.units.flat()) {
-                if (p.chord) {
-                    // a long chord pushes the next one along
-                    const at = chords
-                        ? Math.max(words.length, chords.length + 1)
-                        : words.length;
-                    chords = chords.padEnd(at) + p.chord;
-                }
-                words += p.text;
-            }
-            out.push(chords.trimEnd(), words.trimEnd());
+            const two = columns(line);
+            const back = parseSheet(two.join('\n'));
+            const same = back.length === 1 && JSON.stringify(back[0]) === JSON.stringify(line);
+            if (same) out.push(...two);
+            else out.push(inline(line));
         }
-    }
+    });
     return out.join('\n');
 }
 
