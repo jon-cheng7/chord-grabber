@@ -1079,6 +1079,74 @@ body:has(.cg-has-stepbar) .cg-toast {
     text-underline-offset: 0.25em;
 }
 
+/* the title and artist while editing: in reach, a tap renames the song */
+.cg-titles-edit {
+    cursor: pointer;
+}
+
+.cg-titles-edit .cg-title,
+.cg-titles-edit .cg-artist {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.25em;
+}
+
+.cg-titles.cg-edit-on .cg-title,
+.cg-titles.cg-edit-on .cg-artist {
+    color: #ff9f6b;
+}
+
+/* a wide screen: the song moves right of centre, and a column on the left holds Sound and rhythm, always open.
+   The edit panel and reharm's choices open over it, in the same place, rather than at the foot of the screen */
+@media (min-width: 70rem) {
+    body:has(.cg-app[data-view='song']) .cg-app {
+        margin-left: calc(50% - 11.5rem);
+    }
+
+    .cg-sound-panel.cg-rail,
+    body:has(.cg-app[data-view='song']) .cg-chooser:not(.cg-arranger),
+    body:has(.cg-app[data-view='song']) .cg-edit-panel {
+        position: fixed;
+        top: 1rem;
+        right: auto;
+        bottom: 1rem;
+        left: calc(50% - 34.5rem);
+        width: 21rem;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+        padding: 1rem;
+        overflow-y: auto;
+        border: 1px solid var(--cg-line);
+        border-radius: 12px;
+        background: var(--cg-panel);
+        box-shadow: none;
+        align-content: start;
+    }
+
+    .cg-sound-panel.cg-rail {
+        z-index: 2;
+    }
+
+    /* always open there: nothing to close */
+    .cg-sound-panel.cg-rail .cg-panel-head .cg-icon {
+        display: none;
+    }
+
+    .cg-sound-panel.cg-rail .cg-panel-head {
+        margin-top: 0;
+    }
+}
+
+/* the rest of the screen while editing: dimmed, out of reach */
+.cg-inert {
+    opacity: 0.35;
+    transition: opacity 0.2s;
+}
+
+.cg-edit-panel .cg-btn:disabled {
+    opacity: 0.4;
+}
+
 /* ⋯ at the end of each line */
 .cg-edit-more {
     align-self: center;

@@ -32,6 +32,15 @@ export interface EditHooks {
     /** the song's chords as drawn now, for quick picks */
     chords: () => string[];
     save: (change: Change, why: string) => void;
+    /** the song's undo and redo, with the rest of the screen out of reach */
+    undo: () => void;
+    redo: () => void;
+    history: () => { undo: boolean; redo: boolean };
+    /** the title and artist up top, which open their own form while editing */
+    titles: HTMLElement;
+    title: string;
+    artist: string;
+    rename: (title: string, artist: string) => void;
     asText: () => void;
     done: () => void;
 }
@@ -81,7 +90,13 @@ const placeOf = (node: Element | null): [number, number] | null => {
     return row === undefined || k === undefined ? null : [row, k];
 };
 
-export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate: () => void; remove: () => void } {
+export function editMode(o: EditHooks): {
+    tap: (e: MouseEvent) => void;
+    decorate: () => void;
+    idle: () => void;
+    details: () => void;
+    remove: () => void;
+} {
     const { lines } = o;
     const panel = el('div', 'cg-edit-panel');
     panel.setAttribute('role', 'region');
@@ -92,7 +107,9 @@ export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate
     const vv = window.visualViewport;
     const lift = (): void => {
         if (!vv) return;
-        panel.style.bottom = `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`;
+        const under = innerHeight - vv.height - vv.offsetTop;
+        // only a keyboard moves it; otherwise it sits where the styles put it
+        panel.style.bottom = under > 1 ? `${under}px` : '';
     };
     vv?.addEventListener('resize', lift);
     vv?.addEventListener('scroll', lift);
@@ -113,6 +130,7 @@ export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate
     /** what the panel is about, lit on the sheet: a word, a line or a heading; nothing when idle */
     const mark = (selector: string | null): void => {
         for (const on of o.sheet.querySelectorAll('.cg-edit-on')) on.classList.remove('cg-edit-on');
+        o.titles.classList.remove('cg-edit-on');
         if (selector) o.sheet.querySelector(selector)?.classList.add('cg-edit-on');
     };
     const markPiece = (r: number, k: number): void => mark(`[data-at="${r}:${k}"]`);
@@ -120,11 +138,16 @@ export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate
 
     function idle(): void {
         mark(null);
+        const can = o.history();
+        const undoBtn = button('UNDO', o.undo);
+        const redoBtn = button('REDO', o.redo);
+        undoBtn.disabled = !can.undo;
+        redoBtn.disabled = !can.redo;
         const hint = el(
             'p',
             'cg-edit-hint',
             lines.length
-                ? 'Tap a chord to change it, a letter to add one, a heading for its section, ⋯ for a line'
+                ? 'Tap a chord to change it, a letter to add one, a heading for its section, ⋯ for a line, the title to rename the song'
                 : 'Nothing here yet: start with a line of words or chords',
         );
         const start = lines.length
@@ -134,9 +157,41 @@ export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate
                   button('+ CHORDS', () => chordForm({ title: 'FIRST CHORD', value: '', commit: (n) => save(addChordLine(lines, -1, n), 'Add chords') })),
               );
         show(
-            row(label('EDITING'), button('EDIT AS TEXT', o.asText), button('DONE', o.done, 'cg-btn cg-btn-small cg-btn-primary')),
+            row(label('EDITING'), undoBtn, redoBtn, button('EDIT AS TEXT', o.asText), button('DONE', o.done, 'cg-btn cg-btn-small cg-btn-primary')),
             hint,
             start,
+        );
+    }
+
+    /** the song's title and artist */
+    function details(): void {
+        const field = (value: string, name: string): HTMLInputElement => {
+            const input = el('input', 'cg-edit-input');
+            input.value = value;
+            input.placeholder = name;
+            input.setAttribute('aria-label', name);
+            input.enterKeyHint = 'done';
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') commit();
+                if (e.key === 'Escape') idle();
+            });
+            return input;
+        };
+        mark(null);
+        o.titles.classList.add('cg-edit-on');
+        const title = field(o.title, 'Title');
+        const artist = field(o.artist, 'Artist');
+        const commit = (): void => {
+            const t = title.value.trim();
+            if (!t) return title.focus();
+            if (t === o.title && artist.value.trim() === o.artist) return idle();
+            o.rename(t, artist.value.trim());
+        };
+        show(
+            label('TITLE AND ARTIST'),
+            row(title),
+            row(artist),
+            row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
         );
     }
 
@@ -361,6 +416,8 @@ export function editMode(o: EditHooks): { tap: (e: MouseEvent) => void; decorate
     return {
         tap,
         decorate,
+        idle,
+        details,
         remove: () => {
             vv?.removeEventListener('resize', lift);
             vv?.removeEventListener('scroll', lift);

@@ -340,6 +340,13 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         heading,
         el('p', 'cg-artist', s.artist),
     );
+    const renameHere = (): void => {
+        if (editing === s.id && !stepping) edit?.details();
+    };
+    titles.addEventListener('click', renameHere);
+    titles.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') renameHere();
+    });
     if (inSet)
         titles.append(
             el(
@@ -452,6 +459,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 {
                     label: 'Sound and rhythm',
                     pick: () => {
+                        // on a wide screen it's always open, on the left
+                        if (wide.matches) return;
                         fillSounds();
                         only(sounds);
                         if (sounds.hidden) slideOpen(sounds);
@@ -735,6 +744,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         beat = next;
         setGroove(beat);
         keepGroove(s.id, beat);
+        relink();
         fillSounds();
         if (replay && stepping) go(cursor);
         // not playing: a bar of it over the song's own key chord
@@ -839,11 +849,22 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             tempo,
         );
     };
-    /** one panel under the key at a time */
+    /** one panel under the key at a time; on a wide screen Sound and rhythm stays, on the left */
     const only = (keep: HTMLElement): void => {
         for (const p of [picker, capos, sounds])
-            if (p !== keep && !p.hidden) slideClosed(p);
+            if (p !== keep && !p.hidden && !(p === sounds && wide.matches)) slideClosed(p);
     };
+    // wide enough for a column on the left: Sound and rhythm lives there, always open
+    const wide = matchMedia('(min-width: 70rem)');
+    const rail = (): void => {
+        const was = sounds.classList.contains('cg-rail');
+        sounds.classList.toggle('cg-rail', wide.matches);
+        if (wide.matches) {
+            fillSounds();
+            sounds.hidden = false;
+        } else if (was) sounds.hidden = true;
+    };
+    wide.addEventListener('change', rail);
 
     // sheet, scrolled or in pages
     const sheet = el('article', 'cg-sheet');
@@ -1065,6 +1086,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     addEventListener('resize', resize);
     addEventListener('scroll', pin, { passive: true });
     leaveSong = () => {
+        wide.removeEventListener('change', rail);
         edit?.remove();
         edit = null;
         shapes.remove();
@@ -1104,7 +1126,23 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         );
         sheet.classList.toggle('cg-reharm', reharm && !editNow);
         sheet.classList.toggle('cg-editing', editNow);
+        // editing: only the sheet and its panel answer; the rest dims and takes no taps or keys
+        for (const part of [back, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
+            part.inert = editNow;
+            part.classList.toggle('cg-inert', editNow);
+        }
+        // the title and artist stay in reach: a tap renames the song
+        titles.classList.toggle('cg-titles-edit', editNow);
         if (editNow) {
+            titles.setAttribute('role', 'button');
+            titles.tabIndex = 0;
+        } else {
+            titles.removeAttribute('role');
+            titles.removeAttribute('tabindex');
+        }
+        if (editNow) {
+            // drawn again with the panel already up (an undo): back to its start, the history as it now is
+            edit?.idle();
             edit ??= editMode({
                 sheet,
                 lines,
@@ -1112,6 +1150,18 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 store,
                 chords: () => [...new Set(spots(lines).map((x) => show(x.chord)))],
                 save: saveLines,
+                undo: () => undo(),
+                redo: () => redo(),
+                history: () => ({ undo: hist.past.length > 0, redo: hist.future.length > 0 }),
+                titles,
+                title: s.title,
+                artist: s.artist,
+                rename: (title, artist) => {
+                    setDetails(s.id, title, artist);
+                    const fresh = song(s.id);
+                    if (fresh) renderSong(app, fresh, place);
+                    toast('Saved');
+                },
                 asText: () => editSheet(),
                 done: () => {
                     editing = null;
@@ -1723,7 +1773,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     const relink = (): void => {
         link = '';
         const at = shift;
-        void makeLink(s, at, capo, edits, order, s.mashup ?? null).then((made) => {
+        void makeLink(s, at, capo, edits, order, s.mashup ?? null, beat).then((made) => {
             if (at === shift) link = made;
         });
     };
@@ -1760,6 +1810,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             { duration: 220, easing: EASE },
         );
     arriving = 0;
+    rail();
     draw();
     relink();
     layout();

@@ -190,10 +190,12 @@ function route(): void {
             setFret(saved.id, got.fret);
             setEdits(saved.id, got.edits);
             setArrangement(saved.id, arrangement);
+            if (got.groove) setGroove(saved.id, got.groove);
             history.replaceState(null, '', `#song=${saved.id}`);
             showSong({
                 ...saved,
                 ...(got.mashup && { mashup: got.mashup }),
+                ...(got.groove && { groove: got.groove }),
                 shift: got.shift,
                 fret: got.fret,
                 edits: got.edits,

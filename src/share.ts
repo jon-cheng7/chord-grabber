@@ -1,6 +1,7 @@
 // Share links: the whole song, or a whole set, squeezed into the link's hash. Nothing passes through a server
 
 import type { Edit } from './edits.ts';
+import { readGroove, type Groove } from './groove.ts';
 import type { Saved, Setlist } from './store.ts';
 import type { SongSource } from './ug.ts';
 
@@ -13,6 +14,8 @@ export interface Shared {
     arrangement: string[] | null;
     /** a mashup's songs, host first */
     mashup: string[] | null;
+    /** the pattern, time and tempo it was played in */
+    groove: Groove | null;
 }
 
 const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
@@ -51,6 +54,7 @@ export async function makeLink(
     edits: readonly Edit[],
     arrangement: readonly string[] | null,
     mashup: readonly string[] | null = null,
+    groove: Groove | null = null,
 ): Promise<string> {
     const { title, artist, key, capo, sheet, url } = song;
     const data = await squeeze(
@@ -66,6 +70,7 @@ export async function makeLink(
             edits,
             arrangement,
             ...(mashup && { mashup }),
+            ...(groove && { groove }),
         }),
     );
     return `${location.origin}${location.pathname}#s=${data}`;
@@ -233,11 +238,13 @@ export async function readShared(data: string): Promise<Shared | null> {
                 edits: Edit[];
                 arrangement: string[] | null;
                 mashup: unknown[];
+                groove: unknown;
             }
         >;
         if (typeof o.sheet !== 'string') return null;
         return {
             source: sourceOf(o, 'Shared song'),
+            groove: readGroove(o.groove) ?? null,
             mashup: Array.isArray(o.mashup) ? o.mashup.map(String) : null,
             shift: typeof o.shift === 'number' ? o.shift : 0,
             fret: typeof o.fret === 'number' ? o.fret : 0,

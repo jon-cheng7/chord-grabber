@@ -19,7 +19,7 @@ Songs come in three ways, all ending up on this site:
 - ⋯ at the end of a line edits its words (its chords stay on the words they were on), adds a line of words or of chords after it, starts a section there, or deletes it. A line of chords is an instrumental: tap its empty end for one more chord.
 - Tap a heading to rename it, add words, chords or a section after it, or delete the section.
 
-Each change saves at once, with undo. Reharm stays on the lines that didn't change, wherever they moved, and arrangements follow their sections, renamed or not. The forms sit in a panel at the foot of the screen, above a phone's keyboard; nothing scrolls sideways. **EDIT AS TEXT** in that panel opens the title, the artist and the whole sheet as plain chords over lyrics, for a computer or pasting a sheet in. A line whose chords can't line up in columns (two on one syllable, one between words) is written with its chords in the words, `A[C]ma[G]zing`, and reads back exactly. A mashup you rename keeps that name when it gains more sections.
+Each change saves at once, with undo. Reharm stays on the lines that didn't change, wherever they moved, and arrangements follow their sections, renamed or not. The forms sit in a panel at the foot of the screen, above a phone's keyboard; nothing scrolls sideways. While editing, the rest of the screen dims and takes no taps; the panel has its own UNDO and REDO. The title and artist up top stay in reach: tap them to rename the song. **EDIT AS TEXT** opens the title, the artist and the whole sheet as plain chords over lyrics, for a computer or pasting a sheet in. A line whose chords can't line up in columns (two on one syllable, one between words) is written with its chords in the words, `A[C]ma[G]zing`, and reads back exactly. A mashup you rename keeps that name when it gains more sections.
 
 ## Sets
 
@@ -27,7 +27,7 @@ A set is songs in the order you play them. Drag a row by its handle to move it, 
 
 ## Printing
 
-**Print** in the share menu lays the song out in its order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again. It does its best to fit one sheet of letter paper: one column then two, margins from half an inch down to 0.3, and type from 15px down to 10px, no smaller. A section stays whole: it's split across the two columns only when that's what fits the song on one page, and never across a page. A song that still won't fit goes onto more pages, in two columns at 12px, each section whole (`src/print.ts`).
+**Share** in the share menu sends a link holding the song, in its key, with its capo, reharm, arrangement, mashup and groove (pattern, time and tempo); opening it saves the song as it was sent. **Print** in the share menu lays the song out in its order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again. It does its best to fit one sheet of letter paper: one column then two, margins from half an inch down to 0.3, and type from 15px down to 10px, no smaller. A section stays whole: it's split across the two columns only when that's what fits the song on one page, and never across a page. A song that still won't fit goes onto more pages, in two columns at 12px, each section whole (`src/print.ts`).
 
 ## Run it
 
@@ -93,7 +93,7 @@ Opened from a set, the order is kept on that set's entry, so a mashup is made fo
 
 Sounds are synthesised in the page, no files: keys, piano, pad, organ, guitar (a Karplus–Strong string through an acoustic's body), marimba (a bar's note with its overtones two octaves and more above) and bells.
 
-Play steps through the chords one at a time: tap, a key or a pedal moves on. **Sound and rhythm** in the menu opens a panel under the key, closed by its own ×, that picks the instrument and how each chord sounds until the next:
+Play steps through the chords one at a time: tap, a key or a pedal moves on. **Sound and rhythm** picks the instrument and how each chord sounds until the next. On a phone or a narrow window the menu opens it under the key, closed by its own ×; on a wide screen (70rem and up) it stays open in a column on the left, the song beside it, and edit mode's panel and reharm's choices open over it there rather than at the foot of the screen:
 
 - **Hold** rings it, as before.
 - **Up**, **Down**, **Up and down**, **Pad pulse**, **Fingerpick**, **Drive** (the chord stabbed on 3 + 3 + 2) and **Piano ballad** loop a pattern in tempo. Each tap starts the bar again, so the pattern lands where you tap.
