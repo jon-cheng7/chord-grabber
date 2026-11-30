@@ -138,6 +138,10 @@ let pos = 0;
 let ending: { i: number; home: string; then: string } | null = null;
 /** the latest beat scheduled: the grid the next chord lands on */
 let beatAt = 0;
+/** a sample's end: the loop stops there and lets its last notes ring a moment; 0 when it isn't one */
+let sampleEnd = 0;
+/** a Hold sample's let-go, waiting */
+let held = 0;
 
 // scheduled this far ahead, checked this often
 const AHEAD = 0.12;
@@ -220,6 +224,13 @@ function tick(): void {
     ringing = ringing.filter((r) => r.until > now);
     const per = METERS[groove.meter].per;
     while (nextAt < now + AHEAD) {
+        if (sampleEnd && nextAt >= sampleEnd - 0.001) {
+            window.clearInterval(timer);
+            timer = 0;
+            sampleEnd = 0;
+            quiet(nextAt + 0.8);
+            return;
+        }
         if (ending) {
             const len = tokens.length;
             if (ending.i >= len) {
@@ -322,6 +333,8 @@ const SOON = 0.015;
 /** a chord until the next: rung, or looped in the groove. While it runs, a change lands on the nearest beat:
  *  a tap a little early waits for it, a little late plays straight away and picks the bar up where the grid is */
 export function hold(name: string): void {
+    sampleEnd = 0;
+    window.clearTimeout(held);
     if (!PATTERNS[groove.pattern].bars) {
         stopGroove(false);
         holdChord(name);
@@ -368,10 +381,21 @@ export function hold(name: string): void {
 export function stopGroove(fresh = true): void {
     window.clearInterval(timer);
     timer = 0;
+    sampleEnd = 0;
     ending = null;
     quiet(clock());
     stopHeld();
     if (fresh) prev = null;
+}
+
+/** the groove heard briefly over one chord: a bar of the pattern, then it lets go */
+export function sample(name: string): void {
+    stopGroove();
+    hold(name);
+    const bar = (60 / groove.bpm) * METERS[groove.meter].beats;
+    if (timer) sampleEnd = nextAt + bar;
+    // Hold has no loop to end: the chord rings for the bar, then lets go
+    else held = window.setTimeout(stopHeld, bar * 1000);
 }
 
 let taps: number[] = [];

@@ -37,6 +37,7 @@ import {
     end,
     hold,
     setGroove,
+    sample,
     stopGroove,
     tapTempo,
     type Groove,
@@ -732,6 +733,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         keepGroove(s.id, beat);
         fillSounds();
         if (replay && stepping) go(cursor);
+        // not playing: a bar of it over the song's own key chord
+        else if (replay && written) sample(sound(show(written)));
     };
     const nudge = (by: number): void =>
         keepBeat(
