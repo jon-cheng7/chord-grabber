@@ -450,7 +450,6 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                         fillSounds();
                         only(sounds);
                         if (sounds.hidden) slideOpen(sounds);
-                        else slideClosed(sounds);
                         settle();
                     },
                 },
@@ -789,8 +788,13 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             button('+', () => nudge(1), 'cg-key cg-tempo-step'),
             tap,
         );
+        // closed from the panel itself, not by going back to the menu
+        const head = el('div', 'cg-panel-head');
+        const close = button('×', () => slideClosed(sounds), 'cg-icon');
+        close.setAttribute('aria-label', 'Close sound and rhythm');
+        head.append(el('p', 'cg-panel-label', 'SOUND'), close);
         sounds.replaceChildren(
-            el('p', 'cg-panel-label', 'SOUND'),
+            head,
             tiles(
                 'cg-sounds',
                 Object.keys(SOUNDS) as Sound[],

@@ -700,6 +700,18 @@ body {
     margin-top: 0.3rem;
 }
 
+/* the panel's first label, and its × on the right */
+.cg-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.4rem;
+}
+
+.cg-panel-head .cg-panel-label {
+    margin: 0;
+}
+
 .cg-tempo {
     display: grid;
     grid-template-columns: 1fr 1.4fr 1fr 1.4fr;

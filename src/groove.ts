@@ -77,6 +77,16 @@ export const PATTERNS = {
             compound: 'B4 2 3 F3 2 3',
         },
     },
+    drive: {
+        label: 'Drive',
+        about: 'upbeat stabs',
+        // the chord on 3 + 3 + 2, the bass under the first of each
+        bars: {
+            four: 'BC . . C . . OC . B . . C . . C .',
+            three: 'BC . . C . . OC . C . C .',
+            compound: 'BC . C OC C C',
+        },
+    },
     ballad: {
         label: 'Piano ballad',
         about: 'two hands',

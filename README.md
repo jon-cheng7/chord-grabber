@@ -84,10 +84,10 @@ Opened from a set, the order is kept on that set's entry, so a mashup is made fo
 
 Sounds are synthesised in the page, no files: keys, piano, pad, organ, guitar (a Karplus–Strong string through an acoustic's body), marimba (a bar's note with its overtones two octaves and more above) and bells.
 
-Play steps through the chords one at a time: tap, a key or a pedal moves on. **Sound and rhythm** in the menu picks the instrument and how each chord sounds until the next:
+Play steps through the chords one at a time: tap, a key or a pedal moves on. **Sound and rhythm** in the menu opens a panel under the key, closed by its own ×, that picks the instrument and how each chord sounds until the next:
 
 - **Hold** rings it, as before.
-- **Up**, **Down**, **Up and down**, **Pad pulse**, **Fingerpick** and **Piano ballad** loop a pattern in tempo. Each tap starts the bar again, so the pattern lands where you tap.
+- **Up**, **Down**, **Up and down**, **Pad pulse**, **Fingerpick**, **Drive** (the chord stabbed on 3 + 3 + 2) and **Piano ballad** loop a pattern in tempo. Each tap starts the bar again, so the pattern lands where you tap.
 
 On a pattern, the last chord loops like any other; tap next once more for a one-bar ending on the nearest beat: half a bar on IV with its ninth and half on home with a suspended fourth, or, taking turns with it, ♭VI then ♭VII; slowing a little, then home with its ninth rolled up from the root and left to ring. Time signature (4/4, 3/4, 6/8, 12/8) and tempo sit under it. **TAP** on the beat a few times sets the tempo; in 6/8 and 12/8 a beat is a dotted quarter. All three are kept per song.
 
