@@ -1,23 +1,34 @@
-// Print: one sheet of letter paper if it'll fit, two if it won't
+// Print: everything it can do to fit one sheet of letter paper, shrinking the type and the margins only so far that it
+// still reads; past that, more pages at a size that does. A section never breaks across pages, and on one page it
+// breaks across columns only when that's what makes it fit
 
 import type { SongSource } from './ug.ts';
 
-// letter less half-inch margins, in CSS px; a little spare so it never spills
-const PAGE_W = 7.5 * 96;
-const PAGE_H = 9.8 * 96;
-// biggest first: one column, then two, shrinking
-const TRIES: [cols: number, px: number][] = [
-    [1, 15],
-    [1, 14],
-    [1, 13],
-    [2, 13],
-    [2, 12],
-    [2, 11],
-    [2, 10],
-    [2, 9],
-];
-// doesn't fit: two pages at a readable size
-const FALLBACK: [number, number] = [2, 11];
+// letter, in CSS px
+const PAPER_W = 8.5 * 96;
+const PAPER_H = 11 * 96;
+// a little spare so it never spills
+const SPARE = 0.2 * 96;
+
+interface Fit {
+    cols: number;
+    px: number;
+    /** each side, in inches */
+    margin: number;
+    /** sections may break across columns */
+    split: boolean;
+}
+
+// biggest type first; at each size one column, then two, narrower margins, and only then sections split across columns
+const SIZES = [15, 14, 13, 12, 11, 10];
+const MARGINS = [0.5, 0.4, 0.3];
+const TRIES: Fit[] = SIZES.flatMap((px) =>
+    [false, true].flatMap((split) =>
+        [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, px, margin, split }))),
+    ),
+);
+// 10px is as small as it goes: past that, more pages at a size that reads, each section whole on one
+const FALLBACK: Fit = { cols: 2, px: 12, margin: 0.4, split: false };
 
 function el(tag: string, className: string, text?: string): HTMLElement {
     const node = document.createElement(tag);
@@ -26,42 +37,48 @@ function el(tag: string, className: string, text?: string): HTMLElement {
     return node;
 }
 
-export function printSong(
-    song: SongSource,
-    sheet: DocumentFragment,
-    key: string,
-    order = '',
-): void {
+/** the sheet's rows grouped by section: each heading and everything under it, up to the next */
+function sections(sheet: DocumentFragment): HTMLElement[] {
+    const parts: HTMLElement[] = [];
+    let part: HTMLElement | null = null;
+    for (const row of [...sheet.children]) {
+        if (!part || row.classList.contains('cg-section')) {
+            part = el('div', 'cg-print-part');
+            parts.push(part);
+        }
+        part.append(row);
+    }
+    return parts;
+}
+
+export function printSong(song: SongSource, sheet: DocumentFragment, key: string): void {
     document.querySelector('.cg-print')?.remove();
     const page = el('div', 'cg-print cg-print-measure');
     const head = el('header', 'cg-print-head');
     head.append(el('h1', 'cg-print-title', song.title));
     const sub = [song.artist, key].filter(Boolean).join(' · ');
     if (sub) head.append(el('p', 'cg-print-sub', sub));
-    // sections print once; the order says when they come round again
-    if (order) head.append(el('p', 'cg-print-order', order));
     const body = el('div', 'cg-sheet cg-print-sheet');
-    body.append(sheet);
+    body.append(...sections(sheet));
     page.append(head, body);
-    page.style.width = `${PAGE_W}px`;
     document.body.append(page);
 
     // lay it out at paper size on screen, off to the side
-    body.style.height = `${PAGE_H - head.offsetHeight}px`;
-    const set = ([cols, px]: [number, number]): void => {
+    const set = ({ cols, px, margin, split }: Fit, fixed: boolean): void => {
         page.style.setProperty('--cg-print-cols', String(cols));
         page.style.setProperty('--cg-size', `${px}px`);
+        page.style.setProperty('--cg-print-margin', `${margin}in`);
+        page.style.width = `${PAPER_W - 2 * margin * 96}px`;
+        body.classList.toggle('cg-print-split', split);
+        body.style.height = fixed ? `${PAPER_H - 2 * margin * 96 - SPARE - head.offsetHeight}px` : '';
     };
     // overflow shows up as extra columns off to the right
     const fits = (): boolean => body.scrollWidth <= body.clientWidth + 1;
     const fit = TRIES.find((t) => {
-        set(t);
+        set(t, true);
         return fits();
     });
-    if (!fit) {
-        set(FALLBACK);
-        body.style.height = '';
-    }
+    if (!fit) set(FALLBACK, false);
     page.classList.remove('cg-print-measure');
     page.style.width = '';
 

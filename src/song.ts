@@ -56,6 +56,7 @@ import { renderSheet } from './render.ts';
 import {
     buildView,
     compact,
+    printed,
     type Compact,
     type Keys,
     type Step,
@@ -382,18 +383,20 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 {
                     label: 'Print',
                     pick: () =>
-                        // like playback: each section once, the order on top
+                        // in order, each section written once; a repeat says "To Chorus"
                         printSong(
                             s,
                             renderSheet(
                                 ((c) => display(c.lines, c.lift))(
-                                    compact(current()),
+                                    printed(
+                                        current(),
+                                        (id) =>
+                                            sections.library.find((x) => x.id === id)
+                                                ?.label ?? id,
+                                    ),
                                 ),
                             ),
                             keyLabel(),
-                            arrangeable
-                                ? `ORDER  ${orderTags().join('  ')}`
-                                : '',
                         ),
                 },
             ],

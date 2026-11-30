@@ -18,6 +18,10 @@ Songs come in three ways, all ending up on this site:
 
 A set is songs in the order you play them. Drag a row by its handle to move it, × takes it out. Each song in a set has its own key: it starts in the song's key when added, and changing the key while it's open from the set changes only that set's. Capo, arrangement, reharm and groove stay with the song. A song in a set is never trimmed from the saved list. A song opened from a set moves to the one before or after it: swipe sideways on a phone, the ← → keys on a computer, or the PREVIOUS and NEXT cards under the sheet. In pages, turning past the last page goes on to the next song. Playing never leaves the song by a swipe. SHARE on a set sends one link holding every song in it, each in its key there, with its reharm, arrangement, capo, groove and mashups; opening it saves the songs and the set, and opens its first song. Opening the same set's link again brings it up to date. Long sets make long links, which a few chat apps may cut short. Sets export and import as files; collections from before sets open as sets, in the order their songs were added.
 
+## Printing
+
+**Print** in the share menu lays the song out in its order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again. It does its best to fit one sheet of letter paper: one column then two, margins from half an inch down to 0.3, and type from 15px down to 10px, no smaller. A section stays whole: it's split across the two columns only when that's what fits the song on one page, and never across a page. A song that still won't fit goes onto more pages, in two columns at 12px, each section whole (`src/print.ts`).
+
 ## Run it
 
 ```bash

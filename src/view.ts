@@ -206,3 +206,54 @@ export function compact(view: View): Compact {
     );
     return { lines, steps, variant, lift };
 }
+
+/** the sheet to print: every block in order, as compact draws it the first time; a repeat is a "To Chorus" line
+ *  pointing back to it, and repeats in a row are one, "To Chorus ×2" */
+export function printed(
+    view: View,
+    /** a section's name, for one with no heading of its own (the start) */
+    name: (id: string) => string,
+): { lines: Line[]; lift: number[] } {
+    const lines: Line[] = [];
+    const lift: number[] = [];
+    // each block drawn: what its heading says, to point back to
+    const named = new Map<string, string>();
+    const ids = new Map<string, number>();
+    let last: { key: string; times: number } | null = null;
+    view.blocks.forEach((b) => {
+        const change = keyIn(b.id) !== null;
+        const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
+        const head = view.lines[b.start];
+        const label = head?.kind === 'section' ? head.label : name(b.id);
+        const back = named.get(key);
+        if (back !== undefined) {
+            if (last?.key === key) {
+                last.times++;
+                lines[lines.length - 1] = { kind: 'section', label: `To ${back} ×${last.times}`, jump: true };
+                return;
+            }
+            lines.push({ kind: 'section', label: `To ${back}`, jump: true });
+            lift.push(b.lift);
+            last = { key, times: 1 };
+            return;
+        }
+        last = null;
+        const was = ids.get(b.id);
+        const variant = !change && was !== undefined;
+        if (!ids.has(b.id)) ids.set(b.id, b.lift);
+        const note = was !== undefined && was !== b.lift && b.key ? `in ${b.key}` : 'reharmed';
+        const heading = variant && head?.kind === 'section' ? `${label} · ${note}` : label;
+        named.set(key, heading);
+        if (lines.length && lines[lines.length - 1]?.kind !== 'blank') {
+            lines.push({ kind: 'blank' });
+            lift.push(b.lift);
+        }
+        for (let r = b.start; r < b.end; r++) {
+            const line = view.lines[r];
+            if (!line) continue;
+            lines.push(r === b.start && line.kind === 'section' ? { ...line, label: heading } : line);
+            lift.push(view.lift[r] ?? 0);
+        }
+    });
+    return { lines, lift };
+}

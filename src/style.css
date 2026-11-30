@@ -1083,6 +1083,25 @@ body:has(.cg-has-stepbar) .cg-toast {
     break-after: avoid;
 }
 
+/* a section stays whole: never across a page, and across columns only when that's what fits it on one */
+.cg-print-part {
+    break-inside: avoid;
+}
+
+.cg-print-split .cg-print-part {
+    break-inside: avoid-page;
+}
+
+/* a repeat: "To Chorus", pointing back to where it's written */
+.cg-print-sheet .cg-jump {
+    margin: 0.9em 0 0.6em;
+    color: #000;
+}
+
+.cg-print-sheet .cg-jump::before {
+    content: '→ ';
+}
+
 @media print {
     /* no margin leaves no room for the browser's url and title lines */
     @page {
@@ -1104,7 +1123,7 @@ body:has(.cg-has-stepbar) .cg-toast {
 
     body > .cg-print {
         display: block !important;
-        padding: 0.5in;
+        padding: var(--cg-print-margin, 0.5in);
     }
 }
 
@@ -1908,13 +1927,6 @@ html.cg-locked body {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-.cg-print-order {
-    margin: 0.3em 0 0;
-    font: 600 11px var(--cg-mono);
-    letter-spacing: 0.08em;
-    word-spacing: 0.2em;
 }
 
 /* Dock: reharm, history and the order, pinned under the bar */

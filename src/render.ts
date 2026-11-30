@@ -38,7 +38,11 @@ export function renderSheet(
                 out.append(
                     el(
                         'h2',
-                        line.change ? 'cg-section cg-keychange' : 'cg-section',
+                        line.change
+                            ? 'cg-section cg-keychange'
+                            : line.jump
+                              ? 'cg-section cg-jump'
+                              : 'cg-section',
                         line.label,
                     ),
                 );
