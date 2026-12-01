@@ -20,6 +20,8 @@ export interface Block {
     end: number;
     /** same section and same chords: plays from the first copy */
     sig: string;
+    /** its chords changed by reharm, this time round */
+    reharmed: boolean;
     /** semitones it's moved by the key change above it */
     lift: number;
     /** the key it's in, by name, once there's a key change */
@@ -125,14 +127,14 @@ export function buildView(
             const n = seen.get(id) ?? 0;
             seen.set(id, n + 1);
             const up = lift[start] ?? 0;
-            blocks.push({ id, occ: n, start, end: start, sig: '', lift: up, key: name(up) });
+            blocks.push({ id, occ: n, start, end: start, sig: '', reharmed: false, lift: up, key: name(up) });
         });
         blocks.forEach((b, i) => {
             b.end = blocks[i + 1]?.start ?? raw.length;
             for (let r = b.start; r < b.end; r++) occ[r] = b.occ;
         });
     } else {
-        blocks.push({ id: 'all', occ: 0, start: 0, end: raw.length, sig: '', lift: 0, key: name(0) });
+        blocks.push({ id: 'all', occ: 0, start: 0, end: raw.length, sig: '', reharmed: false, lift: 0, key: name(0) });
     }
     const partial = { raw, origin, occ, lift, blocks };
     const shown = applyEdits(raw, rowEdits(partial, edits, keys));
@@ -141,6 +143,7 @@ export function buildView(
         let end = b.end;
         while (end > b.start && shown[end - 1]?.kind === 'blank') end--;
         b.sig = JSON.stringify(shown.slice(b.start, end));
+        b.reharmed = b.sig !== JSON.stringify(raw.slice(b.start, end));
     }
     return { ...partial, lines: shown };
 }
@@ -155,17 +158,20 @@ export function compact(view: View): Compact {
     const place = new Map<number, number>();
     // the key each section was first drawn in
     const ids = new Map<string, number>();
+    // sections drawn more than once, as their copies differ
+    const sigs = new Map<string, Set<string>>();
+    for (const b of view.blocks) sigs.set(b.id, (sigs.get(b.id) ?? new Set()).add(b.sig));
     view.blocks.forEach((b) => {
         const change = keyIn(b.id) !== null;
         const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
         if (firstOf.has(key)) return;
         firstOf.set(key, b.start);
         const was = ids.get(b.id);
-        const variant = !change && was !== undefined;
         if (!ids.has(b.id)) ids.set(b.id, b.lift);
-        // the same section again: in another key, or reharmed
-        const note =
-            was !== undefined && was !== b.lift && b.key ? `in ${b.key}` : 'reharmed';
+        // the same section again in another key; otherwise only the copy reharm changed says so
+        const moved = was !== undefined && was !== b.lift && b.key;
+        const note = moved ? `in ${b.key}` : 'reharmed';
+        const variant = !change && (moved || (b.reharmed && (sigs.get(b.id)?.size ?? 0) > 1));
         if (lines.length && lines[lines.length - 1]?.kind !== 'blank') {
             lines.push({ kind: 'blank' });
             lift.push(b.lift);
@@ -220,6 +226,8 @@ export function printed(
     const named = new Map<string, string>();
     const ids = new Map<string, number>();
     let last: { key: string; times: number } | null = null;
+    const sigs = new Map<string, Set<string>>();
+    for (const b of view.blocks) sigs.set(b.id, (sigs.get(b.id) ?? new Set()).add(b.sig));
     view.blocks.forEach((b) => {
         const change = keyIn(b.id) !== null;
         const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
@@ -239,9 +247,10 @@ export function printed(
         }
         last = null;
         const was = ids.get(b.id);
-        const variant = !change && was !== undefined;
         if (!ids.has(b.id)) ids.set(b.id, b.lift);
-        const note = was !== undefined && was !== b.lift && b.key ? `in ${b.key}` : 'reharmed';
+        const moved = was !== undefined && was !== b.lift && b.key;
+        const note = moved ? `in ${b.key}` : 'reharmed';
+        const variant = !change && (moved || (b.reharmed && (sigs.get(b.id)?.size ?? 0) > 1));
         const heading = variant && head?.kind === 'section' ? `${label} · ${note}` : label;
         named.set(key, heading);
         if (lines.length && lines[lines.length - 1]?.kind !== 'blank') {

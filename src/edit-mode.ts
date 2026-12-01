@@ -31,6 +31,8 @@ export interface EditHooks {
     store: (name: string) => string;
     /** the song's chords as drawn now, for quick picks */
     chords: () => string[];
+    /** what reharm plays over a piece instead, as drawn now; null when it's as written */
+    reharmed: (row: number, piece: number) => string | null;
     save: (change: Change, why: string) => void;
     /** the song's undo and redo, with the rest of the screen out of reach */
     undo: () => void;
@@ -261,8 +263,9 @@ export function editMode(o: EditHooks): {
                       button('›', move(1, false)),
                       button('WORD »', move(1, true)),
                   );
+        const over = o.reharmed(r, k);
         chordForm({
-            title: 'CHORD',
+            title: over ? `CHORD · REHARMED TO ${over}` : 'CHORD',
             value: o.show(name),
             commit: (n) => save(setChord(lines, r, k, n), 'Change chord'),
             remove: () => save(setChord(lines, r, k, null), 'Remove chord'),
@@ -395,8 +398,16 @@ export function editMode(o: EditHooks): {
         idle();
     }
 
-    /** ⋯ at the end of every line */
+    /** ⋯ at the end of every line, and a mark on each chord reharm plays over */
     function decorate(): void {
+        for (const node of o.sheet.querySelectorAll<HTMLElement>('[data-at]')) {
+            const [r, k] = (node.dataset.at ?? '').split(':').map(Number);
+            const over = o.reharmed(r ?? -1, k ?? -1);
+            if (!over) continue;
+            const chord = node.classList.contains('cg-chord') ? node : (node.querySelector<HTMLElement>('.cg-chord') ?? node);
+            chord.classList.add('cg-edit-reharmed');
+            chord.title = `Reharmed to ${over}`;
+        }
         for (const box of o.sheet.querySelectorAll<HTMLElement>('.cg-line[data-row]')) {
             const r = Number(box.dataset.row);
             const more = button('⋯', () => lineMenu(r), 'cg-edit-more');

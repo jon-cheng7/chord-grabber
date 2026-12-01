@@ -1066,6 +1066,13 @@ body:has(.cg-has-stepbar) .cg-toast {
 }
 
 /* what the panel is about: a word, its chord, a line or a heading, lit orange */
+/* a chord reharm plays something else over: a dot in reharm's colour */
+.cg-editing .cg-edit-reharmed::after {
+    content: '•';
+    margin-left: 0.15em;
+    color: #7cc8ff;
+}
+
 .cg-editing .cg-edit-on,
 .cg-editing .cg-edit-on .cg-words,
 .cg-editing .cg-edit-on .cg-plain,
@@ -1105,15 +1112,17 @@ body:has(.cg-has-stepbar) .cg-toast {
     .cg-sound-panel.cg-rail,
     body:has(.cg-app[data-view='song']) .cg-chooser:not(.cg-arranger),
     body:has(.cg-app[data-view='song']) .cg-edit-panel {
+        /* only as tall as it needs, centred on the screen */
         position: fixed;
-        top: 1rem;
+        top: 0;
         right: auto;
-        bottom: 1rem;
+        bottom: 0;
         left: calc(50% - 34.5rem);
         width: 21rem;
         max-width: none;
-        max-height: none;
-        margin: 0;
+        height: fit-content;
+        max-height: calc(100vh - 2rem);
+        margin: auto 0;
         padding: 1rem;
         overflow-y: auto;
         border: 1px solid var(--cg-line);
@@ -1125,11 +1134,6 @@ body:has(.cg-has-stepbar) .cg-toast {
 
     .cg-sound-panel.cg-rail {
         z-index: 2;
-    }
-
-    /* always open there: nothing to close */
-    .cg-sound-panel.cg-rail .cg-panel-head .cg-icon {
-        display: none;
     }
 
     .cg-sound-panel.cg-rail .cg-panel-head {

@@ -1,6 +1,6 @@
 // Song view: the sheet, key, and the song menu
 
-import { popIn, popOut, slideClosed, slideOpen } from './animate.ts';
+import { popIn, popOut, sideIn, sideOut, slideClosed, slideOpen } from './animate.ts';
 import {
     SOUNDS,
     playChords,
@@ -15,7 +15,7 @@ import { editMode } from './edit-mode.ts';
 import type { Change } from './sheet-edit.ts';
 import { closeArranger, openArranger } from './arranger.ts';
 import { closeChooser, openChooser, type ChoiceGroup } from './chooser.ts';
-import { chordAt, spots, type Edit } from './edits.ts';
+import { carry, chordAt, lineMap, spots, type Edit } from './edits.ts';
 import type { OptionGroup } from './engine/index.ts';
 import { exportSong } from './files.ts';
 import {
@@ -169,8 +169,8 @@ export function leave(): void {
     lock = null;
     leaveSong?.();
     leaveSong = null;
-    leaving?.cancel();
-    leaving = null;
+    for (const run of leaving) run.cancel();
+    leaving = [];
     document.querySelector('.cg-print')?.remove();
 }
 
@@ -182,8 +182,10 @@ export interface Place {
 
 // set mode: which way the last song change went, so the next song slides in from that side
 let arriving = 0;
+/** Sound and rhythm left open: it stays open from song to song */
+let soundsOpen = false;
 // the old song fading out, held faded until whatever comes next replaces it
-let leaving: Animation | null = null;
+let leaving: Animation[] = [];
 const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 const still = (): boolean =>
     matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -458,12 +460,16 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             items: [
                 {
                     label: 'Sound and rhythm',
+                    on: () => !sounds.hidden,
                     pick: () => {
-                        // on a wide screen it's always open, on the left
-                        if (wide.matches) return;
-                        fillSounds();
+                        // on a wide screen it's on the left, beside the rest: open and shut on its own
+                        if (wide.matches) {
+                            if (sounds.hidden) openSounds();
+                            else closeSounds();
+                            return;
+                        }
                         only(sounds);
-                        if (sounds.hidden) slideOpen(sounds);
+                        openSounds();
                         settle();
                     },
                 },
@@ -554,15 +560,11 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     orderBar.hidden = !arrangeable;
     /** short names in order; * marks a time round that's been reharmed */
     const orderTags = (): string[] => {
-        const blocks = current().blocks;
         const library = sections.library;
-        const first = new Map<string, string>();
-        const at = (b: { id: string; lift: number }): string => `${b.id}|${b.lift}`;
-        for (const b of blocks) if (!first.has(at(b))) first.set(at(b), b.sig);
-        return blocks.map((b) => {
+        return current().blocks.map((b) => {
             if (keyIn(b.id) !== null) return `→${b.key || b.lift}`;
             const short = library.find((x) => x.id === b.id)?.short ?? '?';
-            return first.get(at(b)) === b.sig ? short : `${short}*`;
+            return b.reharmed ? `${short}*` : short;
         });
     };
     const syncOrder = (playing = -1): void => {
@@ -807,7 +809,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         );
         // closed from the panel itself, not by going back to the menu
         const head = el('div', 'cg-panel-head');
-        const close = button('×', () => slideClosed(sounds), 'cg-icon');
+        const close = button('×', () => closeSounds(), 'cg-icon');
         close.setAttribute('aria-label', 'Close sound and rhythm');
         head.append(el('p', 'cg-panel-label', 'SOUND'), close);
         sounds.replaceChildren(
@@ -849,20 +851,29 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             tempo,
         );
     };
-    /** one panel under the key at a time; on a wide screen Sound and rhythm stays, on the left */
+    /** one panel under the key at a time; on a wide screen Sound and rhythm is on the left, apart from them */
     const only = (keep: HTMLElement): void => {
         for (const p of [picker, capos, sounds])
-            if (p !== keep && !p.hidden && !(p === sounds && wide.matches)) slideClosed(p);
+            if (p !== keep && !p.hidden && !(p === sounds && wide.matches))
+                if (p === sounds) closeSounds();
+                else slideClosed(p);
     };
-    // wide enough for a column on the left: Sound and rhythm lives there, always open
+    const openSounds = (): void => {
+        soundsOpen = true;
+        fillSounds();
+        if (!sounds.hidden) return;
+        if (wide.matches) sideIn(sounds);
+        else slideOpen(sounds);
+    };
+    const closeSounds = (): void => {
+        soundsOpen = false;
+        if (wide.matches) sideOut(sounds);
+        else slideClosed(sounds);
+    };
+    // wide enough for a column on the left: Sound and rhythm opens there
     const wide = matchMedia('(min-width: 70rem)');
     const rail = (): void => {
-        const was = sounds.classList.contains('cg-rail');
         sounds.classList.toggle('cg-rail', wide.matches);
-        if (wide.matches) {
-            fillSounds();
-            sounds.hidden = false;
-        } else if (was) sounds.hidden = true;
     };
     wide.addEventListener('change', rail);
 
@@ -910,14 +921,21 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             location.hash = `song=${to.s.id}&set=${place.set}&at=${to.at}`;
         };
         if (still()) return go();
-        leaving = app.animate(
-            [
-                { opacity: 1, transform: 'none' },
-                { opacity: 0, transform: `translateX(${-by * 32}px)` },
-            ],
-            { duration: 140, easing: EASE, fill: 'forwards' },
-        );
-        leaving.addEventListener('finish', go);
+        // all but the column on the left, which stays put for the next song
+        leaving = [...app.children]
+            .filter((part) => part !== sounds || !wide.matches)
+            .map((part) =>
+                part.animate(
+                    [
+                        { opacity: 1, transform: 'none' },
+                        { opacity: 0, transform: `translateX(${-by * 32}px)` },
+                    ],
+                    { duration: 140, easing: EASE, fill: 'forwards' },
+                ),
+            );
+        const first = leaving[0];
+        if (first) first.addEventListener('finish', go);
+        else go();
     };
     /** pages first, then the song beyond them */
     const turn = (by: number): void => {
@@ -1149,6 +1167,12 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 show,
                 store,
                 chords: () => [...new Set(spots(lines).map((x) => show(x.chord)))],
+                reharmed: (row, piece) => {
+                    const over = edits.filter((e) => e.line === row && e.piece === piece);
+                    return over.length
+                        ? [...new Set(over.map((e) => (e.chord ? show(e.chord) : 'none')))].join(' / ')
+                        : null;
+                },
                 save: saveLines,
                 undo: () => undo(),
                 redo: () => redo(),
@@ -1650,16 +1674,11 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         editing = s.id;
         draw();
     };
-    /** a change from edit mode, saved as the text editor saves: reharm stays on the lines it was on, wherever
-     *  they moved, and orders follow their sections */
+    /** a change from edit mode, saved as the text editor saves: reharm follows its words wherever they moved,
+     *  and orders follow their sections */
     function saveLines(c: Change, why: string): void {
         record(why);
-        const kept = edits.flatMap((e) => {
-            const to = c.from.indexOf(e.line);
-            return to >= 0 && JSON.stringify(lines[e.line]) === JSON.stringify(c.lines[to])
-                ? [{ ...e, line: to }]
-                : [];
-        });
+        const kept = carry(edits, lines, c.lines, c.from);
         const before = new Set(findSections(lines).library.map((x) => x.id));
         const moved = new Map<string, string>();
         for (const x of findSections(c.lines).library) {
@@ -1686,14 +1705,12 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 const sheet = next.text !== text;
                 if (sheet) {
                     const after = parseSheet(next.text);
-                    // keep reharm on lines that didn't change; orders follow their sections by name
-                    const same = (i: number): boolean =>
-                        JSON.stringify(lines[i]) === JSON.stringify(after[i]);
+                    // reharm follows its words; orders follow their sections by name
                     record('Lyrics');
                     updateSheet(
                         s.id,
                         next.text,
-                        edits.filter((e) => same(e.line)),
+                        carry(edits, lines, after, lineMap(lines, after)),
                         song(s.id)?.arrangement ?? null,
                     );
                     renameSections(s.id, sameSections(lines, after));
@@ -1800,17 +1817,24 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         setNav,
         stepBar,
     );
-    // from the song before or after in the set: slide in from that side
-    if (arriving && !still())
-        app.animate(
-            [
-                { opacity: 0, transform: `translateX(${arriving * 32}px)` },
-                { opacity: 1, transform: 'none' },
-            ],
-            { duration: 220, easing: EASE },
-        );
-    arriving = 0;
     rail();
+    // left open on the song before: already there, no opening again
+    if (soundsOpen) {
+        fillSounds();
+        sounds.hidden = false;
+    }
+    // from the song before or after in the set: slide in from that side, all but the column on the left, which stays
+    if (arriving && !still())
+        for (const part of app.children)
+            if (part !== sounds || !wide.matches)
+                part.animate(
+                    [
+                        { opacity: 0, transform: `translateX(${arriving * 32}px)` },
+                        { opacity: 1, transform: 'none' },
+                    ],
+                    { duration: 220, easing: EASE },
+                );
+    arriving = 0;
     draw();
     relink();
     layout();

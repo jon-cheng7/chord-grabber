@@ -130,3 +130,28 @@ export function collapse(el: HTMLElement, then?: () => void): void {
         then?.();
     });
 }
+
+/** a panel in the column at the side: in from the left, back out */
+export function sideIn(el: HTMLElement): void {
+    el.hidden = false;
+    el.animate(
+        [
+            { opacity: 0, transform: 'translateX(-12px)' },
+            { opacity: 1, transform: 'none' },
+        ],
+        { duration: still() ? 0 : MS, easing: EASE },
+    );
+}
+
+export function sideOut(el: HTMLElement): void {
+    if (el.hidden) return;
+    el.animate(
+        [
+            { opacity: 1, transform: 'none' },
+            { opacity: 0, transform: 'translateX(-12px)' },
+        ],
+        { duration: still() ? 0 : 160, easing: EASE },
+    ).addEventListener('finish', () => {
+        el.hidden = true;
+    });
+}
