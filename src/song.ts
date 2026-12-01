@@ -411,6 +411,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                                 ),
                             ),
                             keyLabel(),
+                            // the order as the bar shows it, without reharm's marks
+                            orderTags().map((t) => t.replace(/\*$/, '')),
                         ),
                 },
             ],

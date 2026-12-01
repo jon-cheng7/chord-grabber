@@ -59,13 +59,19 @@ function sections(sheet: DocumentFragment): HTMLElement[] {
     return parts;
 }
 
-export function printSong(song: SongSource, sheet: DocumentFragment, key: string): void {
+/** order: the arrangement's short names, to read at a glance before the sheet */
+export function printSong(song: SongSource, sheet: DocumentFragment, key: string, order: string[]): void {
     document.querySelector('.cg-print')?.remove();
     const page = el('div', 'cg-print cg-print-measure');
     const head = el('header', 'cg-print-head');
     head.append(el('h1', 'cg-print-title', song.title));
     const sub = [song.artist, key].filter(Boolean).join(' · ');
     if (sub) head.append(el('p', 'cg-print-sub', sub));
+    if (order.length) {
+        const line = el('p', 'cg-print-order');
+        line.append(el('span', 'cg-print-order-label', 'ORDER'), ...order.map((t) => el('span', 'cg-print-order-tag', t)));
+        head.append(line);
+    }
     const body = el('div', 'cg-sheet cg-print-sheet');
     body.append(...sections(sheet));
     page.append(head, body);
