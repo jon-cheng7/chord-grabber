@@ -1321,6 +1321,20 @@ body:has(.cg-has-stepbar) .cg-toast {
     break-after: avoid;
 }
 
+/* a heading on paper: black, heavier, ruled under, room above, so each section is found at a glance */
+.cg-print-sheet .cg-section:not(.cg-jump, .cg-keychange) {
+    margin: 0 0 0.5em;
+    padding-bottom: 0.2em;
+    border-bottom: 1.5px solid #000;
+    color: #000;
+    font-size: 0.8em;
+    font-weight: 700;
+}
+
+.cg-print-part + .cg-print-part {
+    margin-top: 1.3em;
+}
+
 /* a section stays whole: never across a page, and across columns only when that's what fits it on one */
 .cg-print-part {
     break-inside: avoid;
@@ -1332,8 +1346,9 @@ body:has(.cg-has-stepbar) .cg-toast {
 
 /* a repeat: "To Chorus", pointing back to where it's written */
 .cg-print-sheet .cg-jump {
-    margin: 0.9em 0 0.6em;
+    margin: 0;
     color: #000;
+    font-weight: 700;
 }
 
 .cg-print-sheet .cg-jump::before {
