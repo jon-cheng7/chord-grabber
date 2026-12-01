@@ -9,6 +9,12 @@ const PAPER_W = 8.5 * 96;
 const PAPER_H = 11 * 96;
 // a little spare so it never spills
 const SPARE = 0.2 * 96;
+// iOS prints inside half-inch margins of its own, with its footer in them, whatever the page asks: there the sheet
+// is measured to the space left, with no margin of its own
+const IOS =
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const BROWSER = IOS ? 0.5 : 0;
 
 interface Fit {
     cols: number;
@@ -22,7 +28,7 @@ interface Fit {
 // the type's range on one page, in px: from as big as still looks like a chord sheet down to as small as still reads
 const BIGGEST = 24;
 const SMALLEST = 10;
-const MARGINS = [0.5, 0.4, 0.3];
+const MARGINS = IOS ? [0] : [0.5, 0.4, 0.3];
 /** every way to lay out the page, each to be grown as big as it fits */
 const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
     [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, margin, split }))),
@@ -30,7 +36,7 @@ const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
 /** px a layout must win by to be worth it: sections split across columns, then narrower margins */
 const cost = (f: Fit): number => (f.split ? 1 : 0) + (0.5 - f.margin) * 5;
 // 10px is as small as it goes: past that, more pages at a size that reads, each section whole on one
-const FALLBACK: Fit = { cols: 2, px: 12, margin: 0.4, split: false };
+const FALLBACK: Fit = { cols: 2, px: 12, margin: IOS ? 0 : 0.4, split: false };
 
 function el(tag: string, className: string, text?: string): HTMLElement {
     const node = document.createElement(tag);
@@ -70,9 +76,10 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
         page.style.setProperty('--cg-print-cols', String(cols));
         page.style.setProperty('--cg-size', `${px}px`);
         page.style.setProperty('--cg-print-margin', `${margin}in`);
-        page.style.width = `${PAPER_W - 2 * margin * 96}px`;
+        const edge = 2 * (margin + BROWSER) * 96;
+        page.style.width = `${PAPER_W - edge}px`;
         body.classList.toggle('cg-print-split', split);
-        body.style.height = fixed ? `${PAPER_H - 2 * margin * 96 - SPARE - head.offsetHeight}px` : '';
+        body.style.height = fixed ? `${PAPER_H - edge - SPARE - head.offsetHeight}px` : '';
     };
     // overflow shows up as extra columns off to the right
     const fits = (): boolean => body.scrollWidth <= body.clientWidth + 1;

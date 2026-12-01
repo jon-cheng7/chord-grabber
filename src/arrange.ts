@@ -151,15 +151,22 @@ export function findSections(lines: readonly Line[]): Sections {
     const find = (label: string): Section | undefined =>
         byLabel.get(base(label)) ??
         library.find((s) => base(s.label).startsWith(base(label)));
+    const num = (label: string): string => /\d+/.exec(label)?.[0] ?? '';
+    /** a bare heading: the section it names again, unless both are numbered and the numbers differ (Verse 2 is
+     *  not Verse 1) */
+    const again = (label: string): Section | undefined => {
+        const s = find(label);
+        return s && num(label) && num(s.label) && num(label) !== num(s.label) ? undefined : s;
+    };
 
     for (const r of raws) {
         const text = body(r);
         // same words and chords, or a bare heading: the one we already have
         const same = text
             ? (byBody.get(text) ?? byWords.get(words(r)))
-            : find(r.label);
+            : again(r.label);
         if (same) order.push(same.id);
-        else if (text) {
+        else if (text || r.rows.length) {
             const s: Section = {
                 id: r.id,
                 label: r.label,
@@ -167,8 +174,11 @@ export function findSections(lines: readonly Line[]): Sections {
                 rows: r.rows,
             };
             library.push(s);
-            byBody.set(text, s);
-            byWords.set(words(r), s);
+            // a heading with nothing under it yet: a section of its own, still to be filled
+            if (text) {
+                byBody.set(text, s);
+                byWords.set(words(r), s);
+            }
             if (!byLabel.has(base(r.label))) byLabel.set(base(r.label), s);
             order.push(s.id);
         }

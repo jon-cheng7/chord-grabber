@@ -297,14 +297,14 @@ export function editMode(o: EditHooks): {
         );
     }
 
-    /** a new section after r: named by hand or from the usual ones */
-    function sectionForm(r: number, here: boolean): void {
+    /** a new section by r: named by hand or from the usual ones */
+    function sectionForm(r: number, where: 'after' | 'here' | 'before'): void {
         const input = el('input', 'cg-edit-input');
         input.placeholder = 'Section name';
         input.setAttribute('aria-label', 'Section name');
         input.enterKeyHint = 'done';
         const commit = (name = input.value.trim()): void => {
-            if (name) save(addSection(lines, r, name, here), 'Add section');
+            if (name) save(addSection(lines, r, name, where), 'Add section');
         };
         input.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') commit();
@@ -336,7 +336,7 @@ export function editMode(o: EditHooks): {
         show(
             label('LINE'),
             row(first, button('+ WORDS BELOW', () => wordsForm(r, 'add')), button('+ CHORDS BELOW', () => newChords(r))),
-            row(button('+ SECTION BELOW', () => sectionForm(r, true)), button('DELETE LINE', () => save(removeLine(lines, r), 'Delete line')), cancel()),
+            row(button('+ SECTION BELOW', () => sectionForm(r, 'here')), button('DELETE LINE', () => save(removeLine(lines, r), 'Delete line')), cancel()),
         );
     }
 
@@ -362,7 +362,8 @@ export function editMode(o: EditHooks): {
         show(
             label('SECTION'),
             row(input, button('RENAME', rename, 'cg-btn cg-btn-small cg-btn-primary')),
-            row(button('+ WORDS', () => wordsForm(r, 'add')), button('+ CHORDS', () => newChords(r)), button('+ SECTION AFTER', () => sectionForm(r, false))),
+            row(button('+ WORDS', () => wordsForm(r, 'add')), button('+ CHORDS', () => newChords(r))),
+            row(button('+ SECTION BEFORE', () => sectionForm(r, 'before')), button('+ SECTION AFTER', () => sectionForm(r, 'after'))),
             row(button('DELETE SECTION', () => save(removeSection(lines, r), 'Delete section')), cancel()),
         );
     }

@@ -15,6 +15,12 @@
 
 * {
     box-sizing: border-box;
+    /* everything still scrolls, without a bar */
+    scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+    display: none;
 }
 
 html {
@@ -29,6 +35,16 @@ body {
     color: var(--cg-fg);
     font-family: var(--cg-sans);
     -webkit-tap-highlight-color: transparent;
+    /* taps and drags never light up text; only what's typed can be selected */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+input,
+textarea {
+    -webkit-user-select: text;
+    user-select: text;
 }
 
 .cg-app {

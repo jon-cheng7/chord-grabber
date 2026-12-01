@@ -1681,12 +1681,22 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         const kept = carry(edits, lines, c.lines, c.from);
         const before = new Set(findSections(lines).library.map((x) => x.id));
         const moved = new Map<string, string>();
-        for (const x of findSections(c.lines).library) {
+        const now = findSections(c.lines).library;
+        const born = now.filter((x) => {
             const was = String(c.from[Number(x.id)] ?? -1);
-            if (before.has(was)) moved.set(was, x.id);
-        }
+            if (!before.has(was)) return true;
+            moved.set(was, x.id);
+            return false;
+        });
+        // a new section joins the orders where it sits in the sheet, beside sections that were there
+        const kin = (from: number, by: -1 | 1): string | null => {
+            for (let i = from + by; i >= 0 && i < now.length; i += by)
+                if (!born.includes(now[i]!)) return now[i]!.id;
+            return null;
+        };
+        const added = born.map((x) => ({ id: x.id, next: kin(now.indexOf(x), 1), prev: kin(now.indexOf(x), -1) }));
         updateSheet(s.id, sheetText(c.lines), kept, song(s.id)?.arrangement ?? null);
-        renameSections(s.id, moved);
+        renameSections(s.id, moved, added);
         const fresh = song(s.id);
         const y = scrollY;
         if (fresh) renderSong(app, fresh, place);

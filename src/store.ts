@@ -131,9 +131,18 @@ export function updateSheet(
     return updated;
 }
 
+/** a new section in the sheet, by its neighbours there */
+export interface Added {
+    id: string;
+    /** the section after it in the sheet, and before it */
+    next: string | null;
+    prev: string | null;
+}
+
 /** a song's sheet was edited: its orders, its own and its set entries', follow the moved ids; a section gone
- *  from it leaves them, and an order with no sections left goes back to as written */
-export function renameSections(songId: string, moved: Map<string, string>): void {
+ *  from it leaves them, a new one goes in where it sits in the sheet, and an order with no sections left goes
+ *  back to as written */
+export function renameSections(songId: string, moved: Map<string, string>, added: readonly Added[] = []): void {
     const follow = (order: string[] | null | undefined): string[] | null | undefined => {
         if (!order) return order;
         const next = order.flatMap((t): string[] => {
@@ -141,6 +150,12 @@ export function renameSections(songId: string, moved: Map<string, string>): void
             const to = moved.get(t);
             return to ? [to] : [];
         });
+        // before the first time round of the section after it, else after the one before it, else at the end
+        for (const a of added) {
+            const before = a.next === null ? -1 : next.indexOf(a.next);
+            const after = a.prev === null ? -1 : next.indexOf(a.prev);
+            next.splice(before >= 0 ? before : after >= 0 ? after + 1 : next.length, 0, a.id);
+        }
         return next.some((t) => !t.startsWith('key:')) ? next : null;
     };
     write(

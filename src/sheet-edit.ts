@@ -235,10 +235,17 @@ const sectionEnd = (lines: readonly Line[], row: number): number => {
     return next < 0 ? lines.length : next;
 };
 
-/** a new section, empty, after the one row is in; from a line of words, it starts right after that line */
-export function addSection(lines: readonly Line[], row: number, label: string, here = false): Change {
-    const at = here ? row + 1 : sectionEnd(lines, row);
-    return splice(lines, at, 0, [{ kind: 'blank' }, { kind: 'section', label: label.trim() }]);
+/** a new section, empty: after the one row is in, right after row's line, or before row's heading */
+export function addSection(
+    lines: readonly Line[],
+    row: number,
+    label: string,
+    where: 'after' | 'here' | 'before' = 'after',
+): Change {
+    const made: Line = { kind: 'section', label: label.trim() };
+    if (where === 'before') return splice(lines, row, 0, [made, { kind: 'blank' }]);
+    const at = where === 'here' ? row + 1 : sectionEnd(lines, row);
+    return splice(lines, at, 0, [{ kind: 'blank' }, made]);
 }
 
 /** a section's heading and everything under it */
