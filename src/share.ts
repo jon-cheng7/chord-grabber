@@ -46,6 +46,37 @@ async function unsqueeze(data: string): Promise<string> {
     return new Response(stream).text();
 }
 
+/** a link's data kept on the server under a short code, when it answers in time; else the long link as ever */
+async function shorten(kind: 's' | 'set', data: string): Promise<string> {
+    const base = `${location.origin}${location.pathname}`;
+    try {
+        const res = await fetch('/api/share', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ kind, data }),
+            signal: AbortSignal.timeout(3000),
+        });
+        const got = res.ok ? ((await res.json()) as { code?: unknown }) : null;
+        if (typeof got?.code === 'string') return `${base}#k=${got.code}`;
+    } catch {
+        // offline, or no server here: the long link still works
+    }
+    return `${base}#${kind}=${data}`;
+}
+
+/** a short link's code back to the long link's hash, #s=… or #set=…; null when it's expired or unknown */
+export async function readShort(code: string): Promise<string | null> {
+    try {
+        const res = await fetch(`/api/share?k=${encodeURIComponent(code)}`, { signal: AbortSignal.timeout(8000) });
+        if (!res.ok) return null;
+        const got = (await res.json()) as { kind?: unknown; data?: unknown };
+        if ((got.kind !== 's' && got.kind !== 'set') || typeof got.data !== 'string') return null;
+        return `#${got.kind}=${got.data}`;
+    } catch {
+        return null;
+    }
+}
+
 /** built ahead of time: the share sheet only opens straight from a tap */
 export async function makeLink(
     song: SongSource,
@@ -73,7 +104,7 @@ export async function makeLink(
             ...(groove && { groove }),
         }),
     );
-    return `${location.origin}${location.pathname}#s=${data}`;
+    return shorten('s', data);
 }
 
 /** a song as a set link carries it: the sheet and everything done to it */
@@ -135,7 +166,7 @@ export async function makeSetLink(
             }),
         }),
     );
-    return `${location.origin}${location.pathname}#set=${data}`;
+    return shorten('set', data);
 }
 
 export async function readSharedSet(data: string): Promise<SharedSet | null> {

@@ -28,7 +28,7 @@ A set is songs in the order you play them. Drag a row by its handle to move it, 
 
 ## Printing
 
-**Share** in the share menu sends a link holding the song, in its key, with its capo, reharm, arrangement, mashup and groove (pattern, time and tempo); opening it saves the song as it was sent. **Print** in the share menu puts the arrangement under the title, as the order bar shows it (V1 PC C …), then lays the song out in that order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again, and one played again straight after itself says "Repeat ×2". A reharmed copy is written out again under its own name. A section that goes somewhere different each time it's played gets its endings under it, "1st → Verse 2 · 2nd → Bridge · 3rd → G D Em C → Outro": back-to-back plays count as one time, a tag on the way out is written there instead of at its repeat, and the song simply ending isn't counted as a way out. The type stays between 12px, readable from a piano stand at arm's length, and 16px. It goes on as few sheets of letter paper as it can, then as big as fills them: it tries one column and two, margins from half an inch down to 0.3, and sections whole or carried on into the next column, and takes whichever gives the fewest pages, then the largest type. A song too long for one page at 12px goes over two or more, each page the same size type, sections moving whole to the next page. A section never breaks across a page; it continues into the next column only when that fills the page better. On iPhone and iPad, Safari prints inside half-inch margins of its own with a footer (the link, the date, the page) that a page can't turn off, so there the song is measured to the space Safari leaves, with no margin added (`src/print.ts`).
+**Share** in the share menu sends a short link, `#k=` and eight letters, standing for one holding the song, in its key, with its capo, reharm, arrangement, mashup and groove (pattern, time and tempo); opening it saves the song as it was sent. The long link is kept on the server for 90 days under its code (`api/share.ts`); sharing the same thing again gives the same code and another 90 days, and once opened the song lives on the device, so an expired code only loses a link nobody opened. Offline, on `pnpm dev`, or with the server down, Share hands out the long link instead, which works as ever. **Print** in the share menu puts the arrangement under the title, as the order bar shows it (V1 PC C …), then lays the song out in that order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again, and one played again straight after itself says "Repeat ×2". A reharmed copy is written out again under its own name. A section that goes somewhere different each time it's played gets its endings under it, "1st → Verse 2 · 2nd → Bridge · 3rd → G D Em C → Outro": back-to-back plays count as one time, a tag on the way out is written there instead of at its repeat, and the song simply ending isn't counted as a way out. The type stays between 12px, readable from a piano stand at arm's length, and 16px. It goes on as few sheets of letter paper as it can, then as big as fills them: it tries one column and two, margins from half an inch down to 0.3, and sections whole or carried on into the next column, and takes whichever gives the fewest pages, then the largest type. A song too long for one page at 12px goes over two or more, each page the same size type, sections moving whole to the next page. A section never breaks across a page; it continues into the next column only when that fills the page better. On iPhone and iPad, Safari prints inside half-inch margins of its own with a footer (the link, the date, the page) that a page can't turn off, so there the song is measured to the space Safari leaves, with no margin added (`src/print.ts`).
 
 ## Run it
 
@@ -38,6 +38,8 @@ pnpm dev        # also on your network, for testing from the phone
 pnpm test       # Node's built-in test runner, needs Node 22.18 or newer
 pnpm build      # type-checks, then builds to dist/
 ```
+
+Short share links need Upstash Redis connected to the Vercel project (Storage → Upstash for Redis); Vercel puts its URL and token in the project's environment, where `api/share.ts` reads them. Without it, links are long.
 
 ## How it's laid out
 
@@ -58,6 +60,7 @@ src/edit-mode.ts edit mode: the sheet edited where it's drawn, its forms in a pa
 src/sheet-edit.ts the edits edit mode makes: chords, words, lines, sections
 src/audio.ts     the chord sounds, voice-led from chord to chord
 src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
+api/share.ts     short share links: a Vercel function keeping each share 90 days in Upstash Redis
 ```
 
 ## Finding the song in a page

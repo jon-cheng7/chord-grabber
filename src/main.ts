@@ -11,7 +11,7 @@ import {
 import { closeLibrary } from './library.ts';
 import { parseSheet } from './parse.ts';
 import { readGroove } from './groove.ts';
-import { readShared, readSharedSet } from './share.ts';
+import { readShared, readSharedSet, readShort } from './share.ts';
 import { toast } from './toast.ts';
 import { leave, renderSong, type Place } from './song.ts';
 import {
@@ -135,6 +135,16 @@ function route(): void {
     leave();
     closeLibrary();
     const hash = location.hash.slice(1);
+    // a short link: fetched as the long one it stands for, then opened as that
+    if (hash.startsWith('k=')) {
+        if (app) renderReceiving(app);
+        void readShort(hash.slice(2)).then((long) => {
+            if (!long) return showHome('That link has expired or is cut short.');
+            history.replaceState(null, '', long);
+            route();
+        });
+        return;
+    }
     // a set link: every song in it, then the set, opened at its first song
     if (hash.startsWith('set=')) {
         void readSharedSet(hash.slice(4)).then((got) => {
