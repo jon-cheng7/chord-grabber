@@ -24,7 +24,9 @@ import {
     setGroove,
     setShift,
     restoreSet,
+    sets,
     song,
+    songs,
     type Saved,
 } from './store.ts';
 import { extractSong, looksLikeHtml } from './extract.ts';
@@ -110,11 +112,12 @@ const actions: HomeActions = {
     },
 };
 
-function showHome(notice?: string): void {
+/** fresh: songs and sets that just arrived, brought in as an import brings them */
+function showHome(notice?: string, fresh?: Set<string>): void {
     if (!app) return;
     document.title = 'Charts';
     app.dataset.view = 'home';
-    renderHome(app, actions, notice);
+    renderHome(app, actions, notice, fresh);
 }
 
 function showLoad(): void {
@@ -139,6 +142,7 @@ function route(): void {
                 showHome('That set link is broken or cut short.');
                 return;
             }
+            const before = new Set([...songs().map((x) => x.id), ...sets().map((x) => x.id)]);
             const ids = got.songs.map((x) => {
                 // only the song itself: the rest is checked on its way in
                 const { title, artist, key, capo, sheet, url } = x;
@@ -164,14 +168,9 @@ function route(): void {
                     }),
                 })),
             });
-            const first = song(ids[got.entries[0]!.i]!);
-            history.replaceState(
-                null,
-                '',
-                first ? `#song=${first.id}&set=${got.id}&at=0` : '#',
-            );
-            if (first) showSong(first, { set: got.id, at: 0 });
-            else showHome();
+            // home, as after an import: what just arrived rises in, the set among it
+            history.replaceState(null, '', '#');
+            showHome(undefined, new Set([got.id, ...ids].filter((id) => !before.has(id))));
             toast(`Saved the set ${got.name}`);
         });
         return;

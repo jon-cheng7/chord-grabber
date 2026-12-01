@@ -322,13 +322,14 @@ export function renderHome(
     root: HTMLElement,
     actions: HomeActions,
     notice?: string,
+    fresh?: Set<string>,
 ): void {
     root.replaceChildren(hero());
     if (notice) root.append(el('p', 'cg-notice', notice));
     if (IOS) root.append(connected() ? ready() : setup());
     else root.append(ANDROID ? android() : computer());
     root.append(paste(actions, !IOS));
-    root.append(library());
+    root.append(library(fresh));
     smoothDetails(root);
 }
 

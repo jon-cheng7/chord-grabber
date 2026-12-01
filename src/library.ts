@@ -206,7 +206,8 @@ function nameField(
     return { input, go };
 }
 
-export function library(): HTMLElement {
+/** fresh: songs and sets that just arrived elsewhere, to rise in as an import's do */
+export function library(fresh?: Set<string>): HTMLElement {
     // sheets may have been edited since home was last up
     keys.clear();
     const section = el('section', 'cg-library');
@@ -633,7 +634,7 @@ export function library(): HTMLElement {
         fill();
     };
 
-    draw();
+    draw(fresh);
     return section;
 }
 
