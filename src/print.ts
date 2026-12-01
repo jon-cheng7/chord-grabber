@@ -26,7 +26,7 @@ interface Fit {
 }
 
 // the type's range on one page, in px: from as big as still looks like a chord sheet down to as small as still reads
-const BIGGEST = 24;
+const BIGGEST = 16;
 const SMALLEST = 10;
 const MARGINS = IOS ? [0] : [0.5, 0.4, 0.3];
 /** every way to lay out the page, each to be grown as big as it fits */
