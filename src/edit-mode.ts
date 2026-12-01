@@ -52,6 +52,8 @@ const NAMES = ['Verse', 'Pre-Chorus', 'Chorus', 'Bridge', 'Tag', 'Intro', 'Instr
 
 /** after a move the song is drawn again: the chord to open once more, by its line and where it now sits */
 let reopen: { row: number; col: number } | null = null;
+/** chords going onto a line of chords one after another: the next goes on after the one just added */
+let adding: { row: number; after: number } | null = null;
 
 function el<K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -107,11 +109,30 @@ export function editMode(o: EditHooks): {
 
     // keep the panel above the keyboard where the browser lets the page sit behind it
     const vv = window.visualViewport;
+    const wide = matchMedia('(min-width: 70rem)');
+    /** what's being edited, kept in sight: between the top of the screen and the panel, the keyboard up or not */
+    const reveal = (): void => {
+        const on = o.sheet.querySelector('.cg-edit-on');
+        if (!on) return;
+        const r = on.getBoundingClientRect();
+        const top = (vv?.offsetTop ?? 0) + 12;
+        const bottom = wide.matches
+            ? (vv ? vv.offsetTop + vv.height : innerHeight) - 12
+            : panel.getBoundingClientRect().top - 12;
+        const by = r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : r.top < top ? r.top - top : 0;
+        if (by) scrollBy({ top: by, behavior: 'instant' });
+    };
+    let frame = 0;
+    const soon = (): void => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(reveal);
+    };
     const lift = (): void => {
         if (!vv) return;
         const under = innerHeight - vv.height - vv.offsetTop;
         // only a keyboard moves it; otherwise it sits where the styles put it
         panel.style.bottom = under > 1 ? `${under}px` : '';
+        soon();
     };
     vv?.addEventListener('resize', lift);
     vv?.addEventListener('scroll', lift);
@@ -119,8 +140,12 @@ export function editMode(o: EditHooks): {
     const save = (c: Change, why: string): void => o.save(c, why);
     const show = (...parts: (HTMLElement | null)[]): void => {
         panel.replaceChildren(...parts.filter((p): p is HTMLElement => p !== null));
-        // straight to typing, unless a field's only there in case
-        panel.querySelector<HTMLInputElement | HTMLTextAreaElement>('input:not([data-later]), textarea')?.focus();
+        // straight to typing, unless a field's only there in case; the browser mustn't pan to it, the sheet
+        // is kept in sight instead
+        panel
+            .querySelector<HTMLInputElement | HTMLTextAreaElement>('input:not([data-later]), textarea')
+            ?.focus({ preventScroll: true });
+        soon();
     };
     const label = (text: string): HTMLElement => el('p', 'cg-panel-label', text);
     const row = (...items: HTMLElement[]): HTMLElement => {
@@ -314,8 +339,30 @@ export function editMode(o: EditHooks): {
         show(label('NEW SECTION'), row(input, button('ADD', () => commit(), 'cg-btn cg-btn-small cg-btn-primary')), picks, row(cancel()));
     }
 
+    /** a new line of chords after r, then more chords onto it till cancelled */
     const newChords = (r: number): void =>
-        chordForm({ title: 'NEW LINE OF CHORDS', value: '', commit: (n) => save(addChordLine(lines, r, n), 'Add chords') });
+        chordForm({
+            title: 'NEW LINE OF CHORDS',
+            value: '',
+            commit: (n) => {
+                const c = addChordLine(lines, r, n);
+                const at = c.lines.findIndex((l, i) => c.from[i] === -1 && l.kind === 'chords');
+                if (at >= 0) adding = { row: at, after: 0 };
+                save(c, 'Add chords');
+            },
+        });
+    /** a chord onto a line of chords after its kth, then the next after that, till cancelled */
+    function addOn(r: number, k: number): void {
+        markRow(r);
+        chordForm({
+            title: 'NEXT CHORD',
+            value: '',
+            commit: (n) => {
+                adding = { row: r, after: k + 1 };
+                save(addChord(lines, r, k, n), 'Add chord');
+            },
+        });
+    }
 
     /** what a line can do: its words, a line or section after it, or go */
     function lineMenu(r: number): void {
@@ -326,12 +373,13 @@ export function editMode(o: EditHooks): {
             line.kind === 'lyric'
                 ? button('EDIT WORDS', () => wordsForm(r, 'edit'))
                 : button('+ CHORD', () =>
-                      chordForm({
-                          title: 'NEW CHORD',
-                          value: '',
-                          commit: (n) =>
-                              save(addChord(lines, r, line.kind === 'chords' ? line.items.length - 1 : 0, n), 'Add chord'),
-                      }),
+                      line.kind === 'chords'
+                          ? addOn(r, line.items.length - 1)
+                          : chordForm({
+                                title: 'NEW CHORD',
+                                value: '',
+                                commit: (n) => save(addChord(lines, r, 0, n), 'Add chord'),
+                            }),
                   );
         show(
             label('LINE'),
@@ -422,7 +470,11 @@ export function editMode(o: EditHooks): {
     reopen = null;
     const line = back ? lines[back.row] : undefined;
     const k = back && line ? (line.kind === 'chords' ? back.col : chordPiece(line, back.col)) : -1;
+    // a chord just added to a line of chords: the form stays up for the next
+    const more = adding;
+    adding = null;
     if (back && k >= 0) chordAt(back.row, k);
+    else if (more && lines[more.row]?.kind === 'chords') addOn(more.row, more.after);
     else idle();
 
     return {
@@ -433,6 +485,7 @@ export function editMode(o: EditHooks): {
         remove: () => {
             vv?.removeEventListener('resize', lift);
             vv?.removeEventListener('scroll', lift);
+            cancelAnimationFrame(frame);
             panel.remove();
         },
     };

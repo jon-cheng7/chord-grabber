@@ -131,13 +131,24 @@ export function updateSheet(
     return updated;
 }
 
-/** a new section in the sheet, by its neighbours there */
+/** a section played somewhere new in the sheet, by its neighbours there: each the nth time that section comes round */
 export interface Added {
     id: string;
-    /** the section after it in the sheet, and before it */
-    next: string | null;
-    prev: string | null;
+    prev: { id: string; n: number } | null;
+    next: { id: string; n: number } | null;
 }
+
+/** where the nth time an id comes round sits in an order; past the last time, the last */
+const nth = (order: readonly string[], id: string, n: number): number => {
+    let at = -1;
+    let seen = 0;
+    order.forEach((t, i) => {
+        if (t !== id) return;
+        if (seen <= n) at = i;
+        seen++;
+    });
+    return at;
+};
 
 /** a song's sheet was edited: its orders, its own and its set entries', follow the moved ids; a section gone
  *  from it leaves them, a new one goes in where it sits in the sheet, and an order with no sections left goes
@@ -150,11 +161,11 @@ export function renameSections(songId: string, moved: Map<string, string>, added
             const to = moved.get(t);
             return to ? [to] : [];
         });
-        // before the first time round of the section after it, else after the one before it, else at the end
+        // after the section it follows in the sheet, that same time round; else before the one after it; else last
         for (const a of added) {
-            const before = a.next === null ? -1 : next.indexOf(a.next);
-            const after = a.prev === null ? -1 : next.indexOf(a.prev);
-            next.splice(before >= 0 ? before : after >= 0 ? after + 1 : next.length, 0, a.id);
+            const after = a.prev ? nth(next, a.prev.id, a.prev.n) : -1;
+            const before = a.next ? nth(next, a.next.id, a.next.n) : -1;
+            next.splice(after >= 0 ? after + 1 : before >= 0 ? before : next.length, 0, a.id);
         }
         return next.some((t) => !t.startsWith('key:')) ? next : null;
     };

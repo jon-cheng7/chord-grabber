@@ -1683,20 +1683,27 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         const kept = carry(edits, lines, c.lines, c.from);
         const before = new Set(findSections(lines).library.map((x) => x.id));
         const moved = new Map<string, string>();
-        const now = findSections(c.lines).library;
-        const born = now.filter((x) => {
+        const after = findSections(c.lines);
+        for (const x of after.library) {
             const was = String(c.from[Number(x.id)] ?? -1);
-            if (!before.has(was)) return true;
-            moved.set(was, x.id);
-            return false;
-        });
-        // a new section joins the orders where it sits in the sheet, beside sections that were there
-        const kin = (from: number, by: -1 | 1): string | null => {
-            for (let i = from + by; i >= 0 && i < now.length; i += by)
-                if (!born.includes(now[i]!)) return now[i]!.id;
+            if (before.has(was)) moved.set(was, x.id);
+        }
+        // a heading added in edit plays there in every order too, new section or one again, till it's taken out:
+        // placed by the sections around it in the sheet, each the same time round as there
+        const heads = after.heads ?? [];
+        const isNew = (k: number): boolean => {
+            const row = heads[k] ?? -1;
+            return row >= 0 && c.from[row] === -1 && c.lines[row]?.kind === 'section';
+        };
+        const round = (k: number): { id: string; n: number } => {
+            const id = after.order[k]!;
+            return { id, n: after.order.slice(0, k).filter((t, j) => t === id && !isNew(j)).length };
+        };
+        const kin = (k: number, by: -1 | 1): { id: string; n: number } | null => {
+            for (let j = k + by; j >= 0 && j < after.order.length; j += by) if (!isNew(j)) return round(j);
             return null;
         };
-        const added = born.map((x) => ({ id: x.id, next: kin(now.indexOf(x), 1), prev: kin(now.indexOf(x), -1) }));
+        const added = after.order.flatMap((id, k) => (isNew(k) ? [{ id, prev: kin(k, -1), next: kin(k, 1) }] : []));
         updateSheet(s.id, sheetText(c.lines), kept, song(s.id)?.arrangement ?? null);
         renameSections(s.id, moved, added);
         const fresh = song(s.id);

@@ -214,7 +214,8 @@ export function compact(view: View): Compact {
 }
 
 /** the sheet to print: every block in order, as compact draws it the first time; a repeat is a "To Chorus" line
- *  pointing back to it, and repeats in a row are one, "To Chorus ×2" */
+ *  pointing back to it, repeats in a row are one, "To Chorus ×2", and a section again straight after itself is
+ *  "Repeat ×2". A reharmed copy is drawn again under the same name: on paper the chords say what's different */
 export function printed(
     view: View,
     /** a section's name, for one with no heading of its own (the start) */
@@ -225,33 +226,39 @@ export function printed(
     // each block drawn: what its heading says, to point back to
     const named = new Map<string, string>();
     const ids = new Map<string, number>();
-    let last: { key: string; times: number } | null = null;
-    const sigs = new Map<string, Set<string>>();
-    for (const b of view.blocks) sigs.set(b.id, (sigs.get(b.id) ?? new Set()).add(b.sig));
+    // the run the last line points to: "Repeat" straight after the section, or "To" one further back
+    let last: { key: string; times: number; repeat: boolean } | null = null;
+    // the block before, written out or pointed to
+    let before = '';
     view.blocks.forEach((b) => {
         const change = keyIn(b.id) !== null;
         const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
         const head = view.lines[b.start];
         const label = head?.kind === 'section' ? head.label : name(b.id);
         const back = named.get(key);
+        const again = before === key;
+        before = key;
         if (back !== undefined) {
-            if (last?.key === key) {
+            if (again && last?.key === key) {
                 last.times++;
-                lines[lines.length - 1] = { kind: 'section', label: `To ${back} ×${last.times}`, jump: true };
+                lines[lines.length - 1] = {
+                    kind: 'section',
+                    label: last.repeat ? `Repeat ×${last.times + 1}` : `To ${back} ×${last.times}`,
+                    jump: true,
+                };
                 return;
             }
-            lines.push({ kind: 'section', label: `To ${back}`, jump: true });
+            lines.push({ kind: 'section', label: again ? 'Repeat ×2' : `To ${back}`, jump: true });
             lift.push(b.lift);
-            last = { key, times: 1 };
+            last = { key, times: 1, repeat: again };
             return;
         }
         last = null;
         const was = ids.get(b.id);
         if (!ids.has(b.id)) ids.set(b.id, b.lift);
-        const moved = was !== undefined && was !== b.lift && b.key;
-        const note = moved ? `in ${b.key}` : 'reharmed';
-        const variant = !change && (moved || (b.reharmed && (sigs.get(b.id)?.size ?? 0) > 1));
-        const heading = variant && head?.kind === 'section' ? `${label} · ${note}` : label;
+        // the same section again in another key says so
+        const moved = !change && was !== undefined && was !== b.lift && b.key;
+        const heading = moved && head?.kind === 'section' ? `${label} · in ${b.key}` : label;
         named.set(key, heading);
         if (lines.length && lines[lines.length - 1]?.kind !== 'blank') {
             lines.push({ kind: 'blank' });

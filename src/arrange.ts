@@ -27,6 +27,8 @@ export interface Sections {
     library: Section[];
     /** the order the sheet itself plays them in */
     order: string[];
+    /** for each of the order's entries, the heading row it comes from; -1 for a "Repeat Chorus" line */
+    heads?: number[];
 }
 
 const SHORT: [RegExp, string][] = [
@@ -60,6 +62,14 @@ const base = (label: string): string =>
     label
         .toLowerCase()
         .replace(/\(.*?\)|[:\d]/g, '')
+        .trim();
+
+/** a heading as said, whatever its case or trimmings: "CHORUS 2:" and "Chorus 2" are one name */
+const named = (label: string): string =>
+    label
+        .toLowerCase()
+        .replace(/\(.*?\)|:/g, '')
+        .replace(/\s+/g, ' ')
         .trim();
 
 /** "Repeat Chorus", "(Chorus x2)", "REPEAT BRIDGE" */
@@ -137,16 +147,12 @@ export function findSections(lines: readonly Line[]): Sections {
             .map((i) => lineText(lines[i]))
             .join('\n')
             .trim();
-    // same name and words, chords placed a little differently: still one
-    const words = (r: Raw): string =>
-        `${base(r.label)}|${body(r)
-            .replace(/\[[^\]]*\]/g, '')
-            .toLowerCase()
-            .replace(/[^a-z]/g, '')}`;
-    const byWords = new Map<string, Section>();
     const library: Section[] = [];
     const order: string[] = [];
-    const byBody = new Map<string, Section>();
+    const heads: number[] = [];
+    // each section's words and chords, to tell a copy from a different section of the same name
+    const bodies = new Map<string, string>();
+    const byName = new Map<string, Section>();
     const byLabel = new Map<string, Section>();
     const find = (label: string): Section | undefined =>
         byLabel.get(base(label)) ??
@@ -155,18 +161,21 @@ export function findSections(lines: readonly Line[]): Sections {
     /** a bare heading: the section it names again, unless both are numbered and the numbers differ (Verse 2 is
      *  not Verse 1) */
     const again = (label: string): Section | undefined => {
-        const s = find(label);
+        const s = byName.get(named(label)) ?? find(label);
         return s && num(label) && num(s.label) && num(label) !== num(s.label) ? undefined : s;
     };
 
     for (const r of raws) {
         const text = body(r);
-        // same words and chords, or a bare heading: the one we already have
+        // one section only when it has the same name and the same words and chords; a bare heading plays the one
+        // it names again. Same name, different words: two sections, called the same
         const same = text
-            ? (byBody.get(text) ?? byWords.get(words(r)))
+            ? library.find((s) => named(s.label) === named(r.label) && bodies.get(s.id) === text)
             : again(r.label);
-        if (same) order.push(same.id);
-        else if (text || r.rows.length) {
+        if (same) {
+            order.push(same.id);
+            heads.push(Number(r.id));
+        } else if (text || r.rows.length) {
             const s: Section = {
                 id: r.id,
                 label: r.label,
@@ -174,30 +183,29 @@ export function findSections(lines: readonly Line[]): Sections {
                 rows: r.rows,
             };
             library.push(s);
-            // a heading with nothing under it yet: a section of its own, still to be filled
-            if (text) {
-                byBody.set(text, s);
-                byWords.set(words(r), s);
-            }
+            bodies.set(s.id, text);
+            if (!byName.has(named(r.label))) byName.set(named(r.label), s);
             if (!byLabel.has(base(r.label))) byLabel.set(base(r.label), s);
             order.push(s.id);
+            heads.push(Number(r.id));
         }
         for (const ref of r.repeats) {
             const s = find(ref);
-            if (s) order.push(s.id);
+            if (s) {
+                order.push(s.id);
+                heads.push(-1);
+            }
         }
     }
-    // two sections both called "V": number them apart
-    const seen = new Map<string, number>();
-    for (const s of library) seen.set(s.short, (seen.get(s.short) ?? 0) + 1);
-    const count = new Map<string, number>();
-    for (const s of library) {
-        if ((seen.get(s.short) ?? 0) < 2 || /\d$/.test(s.short)) continue;
-        const n = (count.get(s.short) ?? 0) + 1;
-        count.set(s.short, n);
-        s.short = `${s.short}${n}`;
+    // two differently named sections both "V": number them apart; two of one name keep it
+    const names = new Map<string, Set<string>>();
+    for (const s of library) names.set(s.short, (names.get(s.short) ?? new Set()).add(named(s.label)));
+    for (const [short, all] of names) {
+        if (all.size < 2 || /\d$/.test(short)) continue;
+        const each = [...all];
+        for (const s of library) if (s.short === short) s.short = `${short}${each.indexOf(named(s.label)) + 1}`;
     }
-    return { library, order };
+    return { library, order, heads };
 }
 
 /** after a sheet's edited: each old section's id to the new one with the same name the same time round */
