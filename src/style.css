@@ -1334,6 +1334,12 @@ body:has(.cg-has-stepbar) .cg-toast {
     column-fill: auto;
 }
 
+/* each page after the first: its own sheet, from the top of a new page, with the margin there */
+.cg-print-sheet + .cg-print-sheet {
+    padding-top: var(--cg-print-margin, 0.5in);
+    break-before: page;
+}
+
 .cg-print-sheet .cg-line,
 .cg-print-sheet .cg-tab {
     break-inside: avoid;

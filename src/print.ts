@@ -1,6 +1,6 @@
-// Print: one sheet of letter paper, the type as big as fills it. Shrinks the type and the margins only so far that
-// it still reads; past that, more pages at a size that does. A section never breaks across pages, and on one page it
-// breaks across columns only when that's what makes it fit
+// Print: letter paper, the type as big as fills it but never so small it can't be read from the piano stand. One
+// page if it'll go, else as few as it takes. A section never breaks across pages, and breaks across columns only
+// when that fills the page better
 
 import type { SongSource } from './ug.ts';
 
@@ -25,18 +25,18 @@ interface Fit {
     split: boolean;
 }
 
-// the type's range on one page, in px: from as big as still looks like a chord sheet down to as small as still reads
+// the type's range, in px: from as big as still looks like a chord sheet down to as small as reads at arm's length
 const BIGGEST = 16;
-const SMALLEST = 10;
+const SMALLEST = 12;
 const MARGINS = IOS ? [0] : [0.5, 0.4, 0.3];
 /** every way to lay out the page, each to be grown as big as it fits */
 const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
     [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, margin, split }))),
 );
 /** px a layout must win by to be worth it: sections split across columns, then narrower margins */
-const cost = (f: Fit): number => (f.split ? 1 : 0) + (0.5 - f.margin) * 5;
-// 10px is as small as it goes: past that, more pages at a size that reads, each section whole on one
-const FALLBACK: Fit = { cols: 2, px: 12, margin: IOS ? 0 : 0.4, split: false };
+const cost = (f: Fit): number => (f.split ? 0.5 : 0) + (0.5 - f.margin) * 5;
+// a section too long for a page even on its own: pages as they fall
+const FALLBACK: Fit = { cols: 2, px: SMALLEST, margin: IOS ? 0 : 0.4, split: true };
 
 function el(tag: string, className: string, text?: string): HTMLElement {
     const node = document.createElement(tag);
@@ -72,47 +72,88 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
         line.append(el('span', 'cg-print-order-label', 'ORDER'), ...order.map((t) => el('span', 'cg-print-order-tag', t)));
         head.append(line);
     }
-    const body = el('div', 'cg-sheet cg-print-sheet');
-    body.append(...sections(sheet));
-    page.append(head, body);
+    const parts = sections(sheet);
+    page.append(head);
     document.body.append(page);
 
-    // lay it out at paper size on screen, off to the side
-    const set = ({ cols, px, margin, split }: Fit, fixed: boolean): void => {
-        page.style.setProperty('--cg-print-cols', String(cols));
-        page.style.setProperty('--cg-size', `${px}px`);
-        page.style.setProperty('--cg-print-margin', `${margin}in`);
-        const edge = 2 * (margin + BROWSER) * 96;
-        page.style.width = `${PAPER_W - edge}px`;
+    /** a page's sheet, as tall as the paper leaves it; the first shares its page with the title */
+    const sheetFor = ({ margin, split }: Fit, first: boolean): HTMLElement => {
+        const body = el('div', 'cg-sheet cg-print-sheet');
         body.classList.toggle('cg-print-split', split);
-        body.style.height = fixed ? `${PAPER_H - edge - SPARE - head.offsetHeight}px` : '';
+        const room = PAPER_H - 2 * (margin + BROWSER) * 96 - SPARE;
+        // later pages carry their own top margin, inside their height
+        body.style.height = `${first ? room - head.offsetHeight : room + margin * 96}px`;
+        page.append(body);
+        return body;
     };
     // overflow shows up as extra columns off to the right
-    const fits = (): boolean => body.scrollWidth <= body.clientWidth + 1;
-    const fitsAt = (f: Fit): boolean => {
-        set(f, true);
-        return fits();
+    const fits = (body: HTMLElement): boolean => body.scrollWidth <= body.clientWidth + 1;
+    /** laid out at paper size on screen, off to the side: sections onto a page till one won't go, then the next */
+    const lay = (f: Fit): { pages: number; ok: boolean } => {
+        page.style.setProperty('--cg-print-cols', String(f.cols));
+        page.style.setProperty('--cg-size', `${f.px}px`);
+        page.style.setProperty('--cg-print-margin', `${f.margin}in`);
+        page.style.width = `${PAPER_W - 2 * (f.margin + BROWSER) * 96}px`;
+        for (const old of page.querySelectorAll('.cg-print-sheet')) old.remove();
+        let body = sheetFor(f, true);
+        let ok = true;
+        for (const part of parts) {
+            body.append(part);
+            if (fits(body)) continue;
+            if (body.children.length > 1) {
+                part.remove();
+                body = sheetFor(f, false);
+                body.append(part);
+            }
+            if (!fits(body)) ok = false;
+        }
+        return { pages: page.querySelectorAll('.cg-print-sheet').length, ok };
     };
-    /** a layout at the biggest type it fits, to a quarter px; null when not even the smallest does */
-    const grow = (l: Omit<Fit, 'px'>): Fit | null => {
-        if (!fitsAt({ ...l, px: SMALLEST })) return null;
-        if (fitsAt({ ...l, px: BIGGEST })) return { ...l, px: BIGGEST };
+    /** a layout on as few pages as it can take, at the biggest type that keeps it to them; null when a section
+     *  won't fit a page even alone */
+    const grow = (l: Omit<Fit, 'px'>): { fit: Fit; pages: number } | null => {
+        const least = lay({ ...l, px: SMALLEST });
+        if (!least.ok) return null;
+        const holds = (px: number): boolean => {
+            const at = lay({ ...l, px });
+            return at.ok && at.pages <= least.pages;
+        };
+        if (holds(BIGGEST)) return { fit: { ...l, px: BIGGEST }, pages: least.pages };
         let lo = SMALLEST;
         let hi = BIGGEST;
         while (hi - lo > 0.25) {
             const mid = (lo + hi) / 2;
-            if (fitsAt({ ...l, px: mid })) lo = mid;
+            if (holds(mid)) lo = mid;
             else hi = mid;
         }
-        return { ...l, px: lo };
+        return { fit: { ...l, px: lo }, pages: least.pages };
     };
-    let fit: Fit | null = null;
+    // fewest pages first, then the biggest type
+    let best: { fit: Fit; pages: number } | null = null;
     for (const l of LAYOUTS) {
-        const f = grow(l);
-        if (f && (!fit || f.px - cost(f) > fit.px - cost(fit))) fit = f;
+        const g = grow(l);
+        if (
+            g &&
+            (!best ||
+                g.pages < best.pages ||
+                (g.pages === best.pages && g.fit.px - cost(g.fit) > best.fit.px - cost(best.fit)))
+        )
+            best = g;
     }
-    if (fit) set(fit, true);
-    if (!fit) set(FALLBACK, false);
+    if (best) lay(best.fit);
+    else {
+        lay(FALLBACK);
+        // one sheet, let run over as many pages as it needs
+        const all = page.querySelectorAll<HTMLElement>('.cg-print-sheet');
+        const first = all[0];
+        if (first) {
+            for (const other of [...all].slice(1)) {
+                first.append(...other.children);
+                other.remove();
+            }
+            first.style.height = '';
+        }
+    }
     page.classList.remove('cg-print-measure');
     page.style.width = '';
 
