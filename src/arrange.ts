@@ -29,6 +29,40 @@ export interface Sections {
     order: string[];
     /** for each of the order's entries, the heading row it comes from; -1 for a "Repeat Chorus" line */
     heads?: number[];
+    /** each section's tags, the nth for the nth time it comes round in the sheet; a time round past those plays
+     *  the first's */
+    tags?: Record<string, Tag[]>;
+}
+
+/** a line or two of chords on the start or end of a section with words, played that time round only: not part of
+ *  the section, not in the order */
+export interface Tag {
+    lead: number[];
+    tail: number[];
+}
+
+const NO_TAG: Tag = { lead: [], tail: [] };
+
+/** a section's rows parted into its tags and the rest: chords-only lines right after its heading or at its end,
+ *  when it has words. One of only chords is an instrumental, all its own */
+function parted(lines: readonly Line[], rows: readonly number[]): { core: number[]; tag: Tag } {
+    const kind = (r: number): Line['kind'] | undefined => lines[r]?.kind;
+    if (!rows.some((r) => kind(r) === 'lyric')) return { core: [...rows], tag: NO_TAG };
+    const body = rows.filter((r) => kind(r) !== 'section');
+    /** the chords lines at one end, with the blanks out past them; a blank between them and the words stays in */
+    const end = (list: number[]): number[] => {
+        let last = -1;
+        for (let i = 0; i < list.length; i++) {
+            const k = kind(list[i]!);
+            if (k === 'chords') last = i;
+            else if (k !== 'blank') break;
+        }
+        return list.slice(0, last + 1);
+    };
+    const lead = end(body);
+    const tail = end([...body].reverse()).reverse();
+    const tagged = new Set([...lead, ...tail]);
+    return { core: rows.filter((r) => !tagged.has(r)), tag: { lead, tail } };
 }
 
 const SHORT: [RegExp, string][] = [
@@ -141,8 +175,14 @@ export function findSections(lines: readonly Line[]): Sections {
         });
     }
 
+    // tags aside: they don't make a section a different one
+    const parts = new Map(raws.map((r) => [r, parted(lines, r.rows)]));
+    const tags: Record<string, Tag[]> = {};
+    const round = (id: string, tag: Tag): void => {
+        (tags[id] ??= []).push(tag);
+    };
     const body = (r: Raw): string =>
-        r.rows
+        (parts.get(r)?.core ?? r.rows)
             .filter((i) => lines[i]?.kind !== 'section')
             .map((i) => lineText(lines[i]))
             .join('\n')
@@ -172,15 +212,18 @@ export function findSections(lines: readonly Line[]): Sections {
         const same = text
             ? library.find((s) => named(s.label) === named(r.label) && bodies.get(s.id) === text)
             : again(r.label);
+        // a bare heading plays the section as first written, its tags too
+        const tag = text ? (parts.get(r)?.tag ?? NO_TAG) : (same && tags[same.id]?.[0]) || NO_TAG;
         if (same) {
             order.push(same.id);
             heads.push(Number(r.id));
+            round(same.id, tag);
         } else if (text || r.rows.length) {
             const s: Section = {
                 id: r.id,
                 label: r.label,
                 short: shortName(r.label),
-                rows: r.rows,
+                rows: parts.get(r)?.core ?? r.rows,
             };
             library.push(s);
             bodies.set(s.id, text);
@@ -188,12 +231,14 @@ export function findSections(lines: readonly Line[]): Sections {
             if (!byLabel.has(base(r.label))) byLabel.set(base(r.label), s);
             order.push(s.id);
             heads.push(Number(r.id));
+            round(s.id, tag);
         }
         for (const ref of r.repeats) {
             const s = find(ref);
             if (s) {
                 order.push(s.id);
                 heads.push(-1);
+                round(s.id, tags[s.id]?.[0] ?? NO_TAG);
             }
         }
     }
@@ -205,7 +250,7 @@ export function findSections(lines: readonly Line[]): Sections {
         const each = [...all];
         for (const s of library) if (s.short === short) s.short = `${short}${each.indexOf(named(s.label)) + 1}`;
     }
-    return { library, order, heads };
+    return { library, order, heads, tags };
 }
 
 /** after a sheet's edited: each old section's id to the new one with the same name the same time round */
@@ -240,24 +285,29 @@ export function arrange(
     sections: Sections,
     order: readonly string[],
     name: (n: number) => string = (n) => `Key change ${n > 0 ? '+' : ''}${n}`,
-): { lines: Line[]; origin: number[]; start: number[]; lift: number[] } {
+): { lines: Line[]; origin: number[]; start: number[]; lift: number[]; tag: boolean[] } {
     const out: Line[] = [];
     const origin: number[] = [];
     const start: number[] = [];
     const lifts: number[] = [];
-    const gap = (): void => {
-        if (out.length && out[out.length - 1]?.kind !== 'blank') {
-            out.push({ kind: 'blank' });
-            origin.push(-1);
-        }
+    // each row: one of a tag
+    const tag: boolean[] = [];
+    const put = (line: Line, from: number, isTag = false): void => {
+        out.push(line);
+        origin.push(from);
+        tag.push(isTag);
     };
+    const gap = (): void => {
+        if (out.length && out[out.length - 1]?.kind !== 'blank') put({ kind: 'blank' }, -1);
+    };
+    // how many times each section has come round so far: the nth time takes the sheet's nth tags
+    const times = new Map<string, number>();
     for (const id of order) {
         const n = keyIn(id);
         if (n !== null) {
             gap();
             start.push(out.length);
-            out.push({ kind: 'section', label: name(n), change: true });
-            origin.push(-1);
+            put({ kind: 'section', label: name(n), change: true }, -1);
             continue;
         }
         const s = sections.library.find((x) => x.id === id);
@@ -267,21 +317,28 @@ export function arrange(
         }
         gap();
         start.push(out.length);
+        const k = times.get(id) ?? 0;
+        times.set(id, k + 1);
+        // past the times the sheet writes it out, as first written
+        const t = sections.tags?.[id]?.[k] ?? sections.tags?.[id]?.[0] ?? NO_TAG;
+        const rows = (list: readonly number[], isTag: boolean): void => {
+            for (const i of list) {
+                const line = lines[i];
+                if (line) put(line, i, isTag);
+            }
+        };
         // a part with no heading of its own still gets one
-        if (lines[s.rows[0] ?? -1]?.kind !== 'section') {
-            out.push({ kind: 'section', label: s.label });
-            origin.push(-1);
-        }
-        for (const i of s.rows) {
-            const line = lines[i];
-            if (!line) continue;
-            out.push(line);
-            origin.push(i);
-        }
+        const headed = lines[s.rows[0] ?? -1]?.kind === 'section';
+        if (headed) rows(s.rows.slice(0, 1), false);
+        else put({ kind: 'section', label: s.label }, -1);
+        rows(t.lead, true);
+        rows(headed ? s.rows.slice(1) : s.rows, false);
+        rows(t.tail, true);
     }
     while (out[out.length - 1]?.kind === 'blank') {
         out.pop();
         origin.pop();
+        tag.pop();
     }
     // every row takes the key change above it
     let at = 0;
@@ -293,5 +350,5 @@ export function arrange(
         while (at < marks.length && marks[at]!.row <= r) now = marks[at++]!.n;
         lifts.push(now);
     }
-    return { lines: out, origin, start, lift: lifts };
+    return { lines: out, origin, start, lift: lifts, tag };
 }

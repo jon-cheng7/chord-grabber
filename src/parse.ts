@@ -9,8 +9,9 @@ export interface Piece {
 }
 
 export type Line =
-    /** change: a key change's divider, not a section of the song; jump: a printed "To Chorus" for a repeat */
-    | { kind: 'section'; label: string; change?: boolean; jump?: boolean }
+    /** change: a key change's divider, not a section of the song; jump: a printed "To Chorus" for a repeat;
+     *  endings: a printed "1st → Verse 2 · 2nd → Bridge" under a section */
+    | { kind: 'section'; label: string; change?: boolean; jump?: boolean; endings?: boolean }
     | { kind: 'blank' }
     /** unbreakable word groups, so wrapping never splits a chord from its syllable */
     | { kind: 'lyric'; units: Piece[][]; chords: boolean }

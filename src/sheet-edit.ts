@@ -208,15 +208,23 @@ export function setWords(lines: readonly Line[], row: number, words: string): Ch
     return splice(lines, row, 1, out ? [out] : []);
 }
 
-/** a line of words after row */
-export function addWords(lines: readonly Line[], row: number, words: string): Change {
-    const out = rebuild(words.replace(/\s+/g, ' ').trim(), []);
-    return out ? splice(lines, row + 1, 0, [out]) : same(lines);
+/** a line put in before row at, or at the end; before a heading it goes above the blank there, so it ends the
+ *  section before rather than floating between the two */
+function insert(lines: readonly Line[], at: number, line: Line): Change {
+    let to = at;
+    if (lines[at]?.kind === 'section') while (to > 0 && lines[to - 1]?.kind === 'blank') to--;
+    return splice(lines, to, 0, [line]);
 }
 
-/** a line of chords after row, starting with one */
-export function addChordLine(lines: readonly Line[], row: number, name: string): Change {
-    return splice(lines, row + 1, 0, [{ kind: 'chords', items: [{ chord: name, text: '' }] }]);
+/** a line of words before row at */
+export function insertWords(lines: readonly Line[], at: number, words: string): Change {
+    const out = rebuild(words.replace(/\s+/g, ' ').trim(), []);
+    return out ? insert(lines, at, out) : same(lines);
+}
+
+/** a line of chords before row at, starting with one; at a section's start or end, a tag */
+export function insertChords(lines: readonly Line[], at: number, name: string): Change {
+    return insert(lines, at, { kind: 'chords', items: [{ chord: name, text: '' }] });
 }
 
 export function removeLine(lines: readonly Line[], row: number): Change {
@@ -235,17 +243,10 @@ const sectionEnd = (lines: readonly Line[], row: number): number => {
     return next < 0 ? lines.length : next;
 };
 
-/** a new section, empty: after the one row is in, right after row's line, or before row's heading */
-export function addSection(
-    lines: readonly Line[],
-    row: number,
-    label: string,
-    where: 'after' | 'here' | 'before' = 'after',
-): Change {
+/** a new heading before row at: mid-section, the lines below go with it; before another heading, it's empty */
+export function insertSection(lines: readonly Line[], at: number, label: string): Change {
     const made: Line = { kind: 'section', label: label.trim() };
-    if (where === 'before') return splice(lines, row, 0, [made, { kind: 'blank' }]);
-    const at = where === 'here' ? row + 1 : sectionEnd(lines, row);
-    return splice(lines, at, 0, [{ kind: 'blank' }, made]);
+    return splice(lines, at, 0, [{ kind: 'blank' }, made, ...(lines[at]?.kind === 'section' ? [{ kind: 'blank' } as const] : [])]);
 }
 
 /** a section's heading and everything under it */

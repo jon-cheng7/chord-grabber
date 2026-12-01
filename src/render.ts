@@ -41,7 +41,9 @@ export function renderSheet(
                         ? 'cg-section cg-keychange'
                         : line.jump
                           ? 'cg-section cg-jump'
-                          : 'cg-section',
+                          : line.endings
+                            ? 'cg-section cg-endings'
+                            : 'cg-section',
                     line.label,
                 );
                 head.dataset.row = String(row);

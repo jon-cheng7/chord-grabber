@@ -1167,6 +1167,74 @@ body:has(.cg-has-stepbar) .cg-toast {
     opacity: 0.4;
 }
 
+/* leaving edit mode: last in the panel, the width of it */
+.cg-edit-done {
+    width: 100%;
+    margin-top: 0.6rem;
+}
+
+/* the tray: what can be added, picked up then put down between lines */
+.cg-edit-tray {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0.6rem 0 0.2rem;
+}
+
+.cg-edit-module {
+    flex: 1;
+    /* a finger on it drags it, not the page */
+    touch-action: none;
+    padding: 0.7rem 0.8rem;
+    border: 1px dashed #ff9f6b;
+    border-radius: 10px;
+    background: rgb(255 159 107 / 0.08);
+    color: #ff9f6b;
+    font: 600 0.8rem var(--cg-mono);
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+/* the module in hand while it's dragged, under the finger */
+.cg-edit-ghost {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 100;
+    margin: -1.2rem 0 0 -3.5rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid #ff9f6b;
+    border-radius: 10px;
+    background: var(--cg-panel);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+    color: #ff9f6b;
+    font: 600 0.8rem var(--cg-mono);
+    letter-spacing: 0.08em;
+    pointer-events: none;
+}
+
+/* where a picked line or section can go: a thin + between every two lines */
+.cg-edit-gap {
+    display: block;
+    width: 100%;
+    height: 1.3em;
+    margin: 0.15em 0;
+    padding: 0;
+    border: 1px dashed rgb(255 159 107 / 0.6);
+    border-radius: 6px;
+    background: none;
+    color: #ff9f6b;
+    font: 600 0.8em/1 var(--cg-mono);
+    cursor: pointer;
+    transition: height 0.18s, background 0.18s;
+}
+
+/* the one picked: opened up as the room it'll fill */
+.cg-edit-gap.cg-edit-gap-open {
+    height: 2.6em;
+    border-style: solid;
+    background: rgb(255 159 107 / 0.1);
+}
+
 /* ⋯ at the end of each line */
 .cg-edit-more {
     align-self: center;
@@ -1350,7 +1418,7 @@ body:has(.cg-has-stepbar) .cg-toast {
 }
 
 /* a heading on paper: black, heavier, ruled under, room above, so each section is found at a glance */
-.cg-print-sheet .cg-section:not(.cg-jump, .cg-keychange) {
+.cg-print-sheet .cg-section:not(.cg-jump, .cg-keychange, .cg-endings) {
     margin: 0 0 0.5em;
     padding-bottom: 0.2em;
     border-bottom: 1.5px solid #000;
@@ -1370,6 +1438,16 @@ body:has(.cg-has-stepbar) .cg-toast {
 
 .cg-print-split .cg-print-part {
     break-inside: avoid-page;
+}
+
+/* where a section goes each time round: "1st → Verse 2 · 2nd → Bridge", under it */
+.cg-print-sheet .cg-endings {
+    margin: 0.5em 0 0;
+    color: #000;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 1.5;
+    text-transform: none;
 }
 
 /* a repeat: "To Chorus", pointing back to where it's written */

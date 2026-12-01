@@ -50,7 +50,8 @@ function sections(sheet: DocumentFragment): HTMLElement[] {
     const parts: HTMLElement[] = [];
     let part: HTMLElement | null = null;
     for (const row of [...sheet.children]) {
-        if (!part || row.classList.contains('cg-section')) {
+        // the endings line stays with the section it's under
+        if (!part || (row.classList.contains('cg-section') && !row.classList.contains('cg-endings'))) {
             part = el('div', 'cg-print-part');
             parts.push(part);
         }
