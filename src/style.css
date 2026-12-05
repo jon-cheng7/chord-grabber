@@ -1402,12 +1402,42 @@ body:has(.cg-has-stepbar) .cg-toast {
     column-fill: auto;
 }
 
+/* a phone's PDF, made: one tap to share or print it */
+.cg-pdf {
+    position: fixed;
+    right: 1rem;
+    bottom: calc(1rem + env(safe-area-inset-bottom));
+    left: 1rem;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    max-width: 30rem;
+    margin: 0 auto;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--cg-line);
+    border-radius: 12px;
+    background: var(--cg-panel);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+.cg-pdf-text {
+    flex: 1;
+    margin: 0;
+    font-size: 0.9rem;
+}
+
 /* a phone's page: drawn as a computer lays it out, printed as a picture, one to a page */
+/* fitted inside the width and a height any phone's page has room for, letter or A4, footer or not: scaled down a
+   touch, never cut off */
 .cg-print-pic {
     display: block;
     width: 100%;
-    height: auto;
+    height: 9.4in;
+    object-fit: contain;
+    object-position: top center;
     break-after: page;
+    break-inside: avoid;
 }
 
 .cg-print-pic:last-child {

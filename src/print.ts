@@ -1,7 +1,11 @@
 // Print: letter paper, the type as big as fills it but never so small it can't be read from the piano stand. One
 // page if it'll go, else as few as it takes. A section never breaks across pages, and breaks across columns only
-// when that fills the page better. A phone prints pictures of the pages as a computer lays them out
+// when that fills the page better. A phone makes a PDF of the pages as a computer lays them out, to share or print as
+// it is; failing that, it prints them as pictures
 
+import { popIn, popOut } from './animate.ts';
+import { pdf, type Page } from './pdf.ts';
+import { toast } from './toast.ts';
 import type { SongSource } from './ug.ts';
 
 // letter, in CSS px
@@ -130,13 +134,86 @@ export function printSet(name: string, songs: Printable[]): Promise<void> {
 
 async function printAll(songs: Printable[], title: string): Promise<void> {
     for (const old of document.querySelectorAll('.cg-print')) old.remove();
+    document.querySelector('.cg-pdf')?.remove();
+    if (PHONE) toast('Making the PDF…');
     for (const p of songs) await laidOut(p);
+    if (PHONE) {
+        const made = await asPdf().catch(() => null);
+        if (made) return offer(made, title);
+    }
     // a PDF takes the page's title for its name
     const was = document.title;
     document.title = title;
     addEventListener('afterprint', () => (document.title = was), { once: true });
     // kept until the next print: iOS fires afterprint before it renders
     window.print();
+}
+
+// print resolution, dots to the inch
+const DPI = 300;
+
+/** every page drawn as a phone was given it, in a PDF of letter pages; null when a song ran past its pages and has
+ *  none to draw */
+async function asPdf(): Promise<Blob | null> {
+    const songs = [...document.querySelectorAll('.cg-print')];
+    if (songs.some((s) => !s.querySelector('.cg-print-pic'))) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 8.5 * DPI;
+    canvas.height = 11 * DPI;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const pages: Page[] = [];
+    for (const img of document.querySelectorAll<HTMLImageElement>('.cg-print-pic')) {
+        await img.decode().catch(() => undefined);
+        const m = Number(img.dataset.margin ?? 0.5) * DPI;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, m, m, canvas.width - 2 * m, canvas.height - 2 * m);
+        // a browser that won't let a drawn page out says so here
+        const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
+        if (!blob) return null;
+        pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height });
+    }
+    return pdf(pages);
+}
+
+/** the PDF made: sharing needs a fresh tap, so a button for it */
+function offer(made: Blob, title: string): void {
+    const file = new File([made], `${title.replace(/[\\/:*?"<>|]/g, '')}.pdf`, { type: 'application/pdf' });
+    const card = document.createElement('div');
+    card.className = 'cg-pdf';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'PDF ready');
+    const close = (): void => popOut(card, () => card.remove());
+    const text = document.createElement('p');
+    text.className = 'cg-pdf-text';
+    text.textContent = 'PDF ready: share it, print it or save it';
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'cg-btn cg-btn-primary';
+    go.textContent = 'SHARE PDF';
+    go.addEventListener('click', () => {
+        close();
+        if (navigator.canShare?.({ files: [file] })) {
+            void navigator.share({ files: [file], title }).catch(() => undefined);
+            return;
+        }
+        // no share sheet: it downloads instead
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(file);
+        a.download = file.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+    });
+    const shut = document.createElement('button');
+    shut.type = 'button';
+    shut.className = 'cg-icon';
+    shut.textContent = '×';
+    shut.setAttribute('aria-label', 'Close');
+    shut.addEventListener('click', close);
+    card.append(text, go, shut);
+    document.body.append(card);
+    popIn(card);
 }
 
 /** one song laid out on its pages, left in the document to print */
@@ -206,7 +283,9 @@ async function laidOut({ song, sheet, key, order }: Printable): Promise<void> {
             copy.style.height = `${h - SPARE - (i === 0 ? head.offsetHeight : 0)}px`;
             if (i === 0) one.append(head.cloneNode(true));
             one.append(copy);
-            return picture(one, w, h, css);
+            const img = picture(one, w, h, css);
+            img.dataset.margin = String(f.margin);
+            return img;
         });
         await Promise.all(pics.map((img) => img.decode().catch(() => undefined)));
         page.replaceChildren(...pics);
