@@ -2242,9 +2242,26 @@ body:has(.cg-has-stepbar) .cg-toast {
     border-top: 1px solid var(--cg-line);
 }
 
-/* a set's header: its name (tap to rename), then SHARE, the bin and the close, evenly apart */
+/* a set's header: its name (tap to rename), then SHARE, the bin and the close, evenly apart, all on one middle
+   line, with room above it and before the songs */
 .cg-lib-sheet .cg-chooser-head {
+    align-items: center;
     gap: 0.5rem;
+    padding: 0.5rem 0 0.9rem;
+}
+
+.cg-lib-sheet .cg-chooser-head .cg-chooser-title {
+    margin: 0;
+    line-height: 1.25;
+}
+
+.cg-lib-sheet .cg-chooser-head .cg-chooser-now {
+    margin: 0.15rem 0 0;
+}
+
+.cg-lib-sheet .cg-chooser-head > .cg-icon,
+.cg-set-share > .cg-btn {
+    align-self: center;
 }
 
 .cg-set-share {
@@ -2267,15 +2284,91 @@ body:has(.cg-has-stepbar) .cg-toast {
     transition: color 0.15s;
 }
 
-/* asking first: the bin says what a second tap does */
-.cg-set-trash.cg-sure {
-    width: auto;
-    padding: 0 0.6rem;
-    border: 1px solid #ff6b6b;
-    border-radius: 999px;
+/* the set sheet's close: bigger than the rest, easy to hit */
+.cg-lib-sheet .cg-chooser-head > .cg-icon:last-child {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.6rem;
+}
+
+/* the row in hand, floating over the page: nothing crops it */
+.cg-drag-ghost.cg-drag-ghost {
+    position: fixed;
+    z-index: 60;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+}
+
+.cg-drag-ghost > * {
+    margin: 0;
+    background: var(--cg-panel);
+    box-shadow: 0 12px 28px rgb(0 0 0 / 0.5);
+}
+
+/* far enough to go: it turns red and wiggles, about to be let go of */
+.cg-drag-ghost > .cg-drag-away {
+    border-color: #ff6b6b;
+    background: rgb(255 107 107 / 0.16);
+    animation: cg-wiggle 0.26s ease-in-out infinite;
+}
+
+@keyframes cg-wiggle {
+    0%,
+    100% {
+        transform: rotate(-1.5deg);
+    }
+
+    50% {
+        transform: rotate(1.5deg);
+    }
+}
+
+/* a phone's bin: pops up at the foot while a song's dragged, swells when it's over it */
+.cg-drop-bin {
+    position: fixed;
+    bottom: calc(1.4rem + env(safe-area-inset-bottom));
+    left: 50%;
+    z-index: 61;
+    display: grid;
+    place-items: center;
+    width: 3.8rem;
+    height: 3.8rem;
+    margin-left: -1.9rem;
+    border: 2px solid #ff6b6b;
+    border-radius: 50%;
+    background: rgb(255 107 107 / 0.18);
     color: #ff6b6b;
-    font: 600 0.72rem var(--cg-mono);
-    letter-spacing: 0.08em;
+    animation: cg-bin-in 0.18s ease-out;
+    transition:
+        transform 0.15s,
+        background 0.15s,
+        color 0.15s;
+}
+
+.cg-drop-bin.cg-on {
+    transform: scale(1.25);
+    background: #ff6b6b;
+    color: #fff;
+}
+
+.cg-drop-bin.cg-off {
+    animation: cg-bin-out 0.18s ease-in forwards;
+}
+
+@keyframes cg-bin-in {
+    from {
+        opacity: 0;
+        transform: translateY(1.2rem) scale(0.8);
+    }
+}
+
+@keyframes cg-bin-out {
+    to {
+        opacity: 0;
+        transform: translateY(1.2rem) scale(0.8);
+    }
 }
 
 /* the green + under the songs: add more */

@@ -485,7 +485,9 @@ export function library(fresh?: Set<string>): HTMLElement {
                 ],
             },
         ]);
-        const share = button('SHARE', () => openPop(sharePop, share), 'cg-btn cg-btn-small');
+        const share = button('', () => openPop(sharePop, share), 'cg-icon');
+        share.innerHTML = SHARE_ICON;
+        share.setAttribute('aria-label', 'Share, print or export the set');
         const shareWrap = el('div', 'cg-set-share');
         shareWrap.append(share, sharePop);
 
@@ -495,7 +497,7 @@ export function library(fresh?: Set<string>): HTMLElement {
             '',
             () => {
                 if (!sure) {
-                    trash.classList.add('cg-sure');
+                    trash.className = 'cg-btn cg-btn-small cg-set-trash';
                     trash.textContent = 'DELETE?';
                     sure = window.setTimeout(calm, 3000);
                     return;
@@ -508,13 +510,13 @@ export function library(fresh?: Set<string>): HTMLElement {
         const calm = (): void => {
             clearTimeout(sure);
             sure = 0;
-            trash.classList.remove('cg-sure');
+            trash.className = 'cg-icon cg-set-trash';
             trash.innerHTML = TRASH_ICON;
         };
         trash.innerHTML = TRASH_ICON;
         trash.setAttribute('aria-label', 'Delete the set');
-        box.head.insertBefore(shareWrap, box.head.lastChild);
         box.head.insertBefore(trash, box.head.lastChild);
+        box.head.insertBefore(shareWrap, box.head.lastChild);
         /** still: redrawn after a drag or a removal, without the rows rising again */
         const fill = (still = false): void => {
             const now = setOf(id);
@@ -572,22 +574,6 @@ export function library(fresh?: Set<string>): HTMLElement {
                 li.dataset.at = String(x.at);
                 const handle = el('span', 'cg-arrange-handle', '⋮⋮');
                 handle.setAttribute('aria-hidden', 'true');
-                const out = button(
-                    '×',
-                    () => {
-                        const entries = setOf(id)?.entries ?? [];
-                        setEntries(
-                            id,
-                            entries.filter((_, k) => k !== x.at),
-                        );
-                        collapse(li, () => {
-                            draw();
-                            fill(true);
-                        });
-                    },
-                    'cg-icon cg-arrange-drop',
-                );
-                out.setAttribute('aria-label', `Take ${x.s.title} out`);
                 li.append(
                     handle,
                     el('span', 'cg-set-n', String(i + 1)),
@@ -596,9 +582,22 @@ export function library(fresh?: Set<string>): HTMLElement {
                         at: x.at,
                         shift: x.shift,
                     }),
-                    out,
                 );
-                sortable(li, handle, ol, () => box.list, reorder);
+                // thrown out of the list: out of the set, with a way back
+                sortable(li, handle, ol, () => box.list, reorder, () => {
+                    const entries = setOf(id)?.entries ?? [];
+                    setEntries(id, entries.filter((_, k) => k !== x.at));
+                    draw();
+                    fill(true);
+                    toast(`Took ${x.s.title} out`, {
+                        label: 'UNDO',
+                        run: () => {
+                            setEntries(id, entries);
+                            draw();
+                            fill(true);
+                        },
+                    });
+                });
                 ol.append(li);
                 if (!still) rise(li, i);
             });
@@ -698,6 +697,8 @@ function fold(card: HTMLElement, then: () => void): void {
     run.addEventListener('finish', then);
 }
 
+const SHARE_ICON =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const TRASH_ICON =
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const IMPORT_ICON =

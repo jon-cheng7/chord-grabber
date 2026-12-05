@@ -361,12 +361,9 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         );
     const playBtn = button(
         '',
-        () => (stepping ? stopStep() : startStep()),
+        () => (scrolling ? scrolling.stop() : stepping ? stopStep() : scrollMode ? startScroll() : startStep()),
         'cg-icon',
     );
-    playBtn.title = 'Play from the top of the screen, or tap any chord';
-    playBtn.innerHTML = PLAY_ICON;
-    playBtn.setAttribute('aria-label', 'Play the chords');
     const shareBtn = button('', () => openPop(sharePop, shareBtn), 'cg-icon');
     shareBtn.innerHTML = SHARE_ICON;
     shareBtn.setAttribute('aria-label', 'Share or print');
@@ -448,6 +445,18 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             label: 'PLAYBACK',
             items: [
                 {
+                    label: 'Auto-scroll',
+                    on: () => scrollMode,
+                    pick: () => {
+                        scrollMode = !scrollMode;
+                        setPref('cg-autoscroll', scrollMode);
+                        scrolling?.stop();
+                        if (stepping) stopStep();
+                        syncPlay();
+                        toast(scrollMode ? `Play scrolls at ${beat.bpm} BPM, set in Sound and rhythm` : 'Play steps through the chords');
+                    },
+                },
+                {
                     label: 'Sound and rhythm',
                     on: () => !sounds.hidden,
                     pick: () => {
@@ -489,54 +498,31 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             ],
         },
     ]);
-    // auto-scroll: asked the song's tempo, then the page glides at it; tapped again, it stops
+    // auto-scroll: a mode, set in the menu, that Play runs instead of stepping through the chords by tap
+    let scrollMode = pref<boolean>('cg-autoscroll', false);
     let scrolling: Scroller | null = null;
-    const scrollBtn = button('', () => (scrolling ? scrolling.stop() : openPop(scrollPop, scrollBtn)), 'cg-icon');
-    const syncScroll = (): void => {
-        scrollBtn.innerHTML = scrolling ? STOP_ICON : SCROLL_ICON;
-        scrollBtn.setAttribute('aria-label', scrolling ? 'Stop scrolling' : 'Scroll by itself');
-        scrollBtn.classList.toggle('cg-on', scrolling !== null);
-    };
-    const scrollPop = el('div', 'cg-pop cg-scroll-pop');
-    scrollPop.hidden = true;
-    scrollPop.addEventListener('cg-open', () => {
-        const bpm = el('input', 'cg-typed-input cg-scroll-bpm');
-        bpm.type = 'number';
-        bpm.inputMode = 'numeric';
-        bpm.min = String(BPM_MIN);
-        bpm.max = String(BPM_MAX);
-        bpm.value = String(beat.bpm);
-        bpm.setAttribute('aria-label', 'Tempo in beats a minute');
-        const go = (): void => {
-            const n = Math.round(Number(bpm.value));
-            if (!n) return;
-            const tempo = Math.min(BPM_MAX, Math.max(BPM_MIN, n));
-            if (tempo !== beat.bpm) keepBeat({ ...beat, bpm: tempo }, false);
-            popOut(scrollPop);
-            startScroll();
-        };
-        bpm.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') go();
-        });
-        const tempo = el('div', 'cg-scroll-tempo');
-        tempo.append(bpm, el('span', 'cg-scroll-unit', 'BPM'));
-        scrollPop.replaceChildren(
-            el('p', 'cg-pop-label', 'SCROLL AT THE SONG’S TEMPO'),
-            tempo,
-            button('START', go, 'cg-btn cg-btn-primary cg-scroll-go'),
+    /** Play's face: stop while anything's going, play otherwise */
+    const syncPlay = (): void => {
+        const going = stepping || scrolling !== null;
+        playBtn.innerHTML = going ? STOP_ICON : PLAY_ICON;
+        playBtn.setAttribute(
+            'aria-label',
+            going ? (scrolling ? 'Stop scrolling' : 'Stop playing') : scrollMode ? 'Scroll at tempo' : 'Play the chords',
         );
-    });
+        playBtn.title = scrollMode
+            ? 'Scroll at the song’s tempo, from where the page is'
+            : 'Play from the top of the screen, or tap any chord';
+    };
     const startScroll = (): void => {
         if (view === 'pages') return toast('Auto-scroll runs in scroll view');
         if (stepping) stopStep();
         scrolling = autoScroll(sheet, beat.bpm, beat.meter, () => {
             scrolling = null;
-            syncScroll();
+            syncPlay();
         });
-        syncScroll();
+        syncPlay();
     };
-    syncScroll();
-    bar.append(back, titles, scrollBtn, playBtn, shareBtn, menuBtn, sharePop, menuPop, scrollPop);
+    bar.append(back, titles, playBtn, shareBtn, menuBtn, sharePop, menuPop);
     const setView = (next: View): void => {
         view = next;
         setPref('cg-view', view);
@@ -1085,7 +1071,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         if (reharm && tapReharm(e.target as Element)) return;
         // tapping a chord plays from there
         const at = shownAt(e.target as Element);
-        if (!reharm && at) {
+        // scrolling's the mode: a tapped chord doesn't start the other one
+        if (!reharm && at && !scrollMode) {
             startStep(at);
             return;
         }
@@ -1182,7 +1169,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         sheet.classList.toggle('cg-reharm', reharm && !editNow);
         sheet.classList.toggle('cg-editing', editNow);
         // editing: only the sheet and its panel answer; the rest dims and takes no taps or keys
-        for (const part of [back, scrollBtn, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
+        for (const part of [back, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
             part.inert = editNow;
             part.classList.toggle('cg-inert', editNow);
         }
@@ -1468,6 +1455,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
 
     // step mode: one chord at a time, tap or pedal for the next
     let stepping = false;
+    syncPlay();
     let cursor = 0;
     // a melody take: the pop-out arms it, play records, pause ends it; tapped: the step last marked
     let melody: MelodyPanel | null = null;
@@ -1590,8 +1578,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         stepping = true;
         closeChooser();
         resetVoicing();
-        playBtn.innerHTML = STOP_ICON;
-        playBtn.setAttribute('aria-label', 'Stop playing');
+        syncPlay();
         sheet.classList.add('cg-stepping');
         popIn(stepBar);
         app.classList.add('cg-has-stepbar');
@@ -1607,8 +1594,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         stepping = false;
         stopGroove();
         melody?.end();
-        playBtn.innerHTML = PLAY_ICON;
-        playBtn.setAttribute('aria-label', 'Play the chords');
+        syncPlay();
         sheet.classList.remove('cg-stepping');
         draw();
         // back in the full sheet, at the copy that was playing
@@ -1907,8 +1893,6 @@ const PLAY_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const STOP_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
-const SCROLL_ICON =
-    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13M7 12l5 5 5-5"/><path d="M5 21h14"/></svg>';
 const SHARE_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const MENU_ICON =
