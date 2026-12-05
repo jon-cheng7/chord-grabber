@@ -4,6 +4,7 @@ import { collapse, popIn, popOut, rise, sheetIn, sheetOut } from './animate.ts';
 import { exportSet, exportSong, importFiles } from './files.ts';
 import { shiftKey } from './music/theory.ts';
 import { parseSheet } from './parse.ts';
+import { openPop, popover } from './pop.ts';
 import { printSet } from './print.ts';
 import { asInSet, printable } from './printable.ts';
 import { sheetKey } from './reharm.ts';
@@ -454,27 +455,66 @@ export function library(fresh?: Set<string>): HTMLElement {
             box.sub.textContent = plural(now ? inside(now).length : 0, 'song');
             relink();
         };
-        const share = button(
-            'SHARE',
-            () => {
-                const now = setOf(id);
-                if (!now?.entries.length) {
-                    toast('Add a song first');
-                    return;
-                }
-                if (!link) {
-                    toast('One moment…');
-                    return;
-                }
-                void sendLink(link, `${now.name} · Charts`).then((how) => {
-                    if (how === 'copied') toast('Set link copied');
-                    if (how === 'failed') toast('Couldn’t share');
-                });
+        const sendSet = (): void => {
+            const now = setOf(id);
+            if (!now?.entries.length) return toast('Add a song first');
+            if (!link) return toast('One moment…');
+            void sendLink(link, `${now.name} · Charts`).then((how) => {
+                if (how === 'copied') toast('Set link copied');
+                if (how === 'failed') toast('Couldn’t share');
+            });
+        };
+        // every song in order, each in its key and order there, as the song's own Print would: a PDF of the set
+        const printWhole = (): void => {
+            const now = setOf(id);
+            const look = { simple: pref('cg-simple', false), numbers: pref('cg-numbers', false) };
+            const all = (now?.entries ?? []).flatMap((e) => {
+                const s = song(e.song);
+                return s ? [printable(s, asInSet(s, e, look))] : [];
+            });
+            if (!now || !all.length) return toast('Add a song first');
+            void printSet(now.name, all);
+        };
+        // the set out of here, one way or another: a link, paper or a PDF, a file
+        const sharePop = popover([
+            {
+                items: [
+                    { label: 'Send a link', pick: sendSet },
+                    { label: 'Print or save as PDF', pick: printWhole },
+                    { label: 'Export a file', pick: () => void exportSet(id) },
+                ],
             },
-            'cg-btn cg-btn-small',
+        ]);
+        const share = button('SHARE', () => openPop(sharePop, share), 'cg-btn cg-btn-small');
+        const shareWrap = el('div', 'cg-set-share');
+        shareWrap.append(share, sharePop);
+
+        // deleting asks first: the bin turns into DELETE? for a moment
+        let sure = 0;
+        const trash = button(
+            '',
+            () => {
+                if (!sure) {
+                    trash.classList.add('cg-sure');
+                    trash.textContent = 'DELETE?';
+                    sure = window.setTimeout(calm, 3000);
+                    return;
+                }
+                calm();
+                drop();
+            },
+            'cg-icon cg-set-trash',
         );
-        share.title = 'A link with every song in the set';
-        box.head.insertBefore(share, box.head.lastChild);
+        const calm = (): void => {
+            clearTimeout(sure);
+            sure = 0;
+            trash.classList.remove('cg-sure');
+            trash.innerHTML = TRASH_ICON;
+        };
+        trash.innerHTML = TRASH_ICON;
+        trash.setAttribute('aria-label', 'Delete the set');
+        box.head.insertBefore(shareWrap, box.head.lastChild);
+        box.head.insertBefore(trash, box.head.lastChild);
         /** still: redrawn after a drag or a removal, without the rows rising again */
         const fill = (still = false): void => {
             const now = setOf(id);
@@ -482,9 +522,9 @@ export function library(fresh?: Set<string>): HTMLElement {
             count();
             box.list.classList.toggle('cg-adding', adding);
             if (adding) {
-                box.list.replaceChildren(
-                    el('p', 'cg-pop-label', 'TAP TO ADD OR TAKE OUT'),
-                );
+                const head = el('div', 'cg-set-adding');
+                head.append(el('p', 'cg-pop-label', 'TAP TO ADD OR TAKE OUT'), button('DONE', flip, 'cg-btn cg-btn-small cg-btn-primary'));
+                box.list.replaceChildren(head);
                 songs().forEach((s, i) => {
                     const row = checkRow(
                         s.title,
@@ -567,21 +607,18 @@ export function library(fresh?: Set<string>): HTMLElement {
                 box.list.append(
                     el('p', 'cg-library-empty', 'No songs in here yet.'),
                 );
+            const more = button('+', flip, 'cg-set-add');
+            more.setAttribute('aria-label', 'Add songs');
+            box.list.append(more);
         };
-        const toggle = button(
-            '',
-            () => {
-                adding = !adding;
-                toggle.textContent = adding ? 'DONE' : 'ADD SONGS';
-                toggle.classList.toggle('cg-btn-primary', adding);
-                fill();
-            },
-            'cg-btn',
-        );
-        toggle.textContent = adding ? 'DONE' : 'ADD SONGS';
-        toggle.classList.toggle('cg-btn-primary', adding);
+        /** into choosing songs to add, or back out */
+        function flip(): void {
+            adding = !adding;
+            fill();
+        }
 
-        const rename = button('RENAME', () => {
+        // the name up top: a tap renames the set
+        const rename = (): void => {
             const now = setOf(id);
             if (!now) return;
             const input = el('input', 'cg-typed-input cg-rename');
@@ -606,10 +643,16 @@ export function library(fresh?: Set<string>): HTMLElement {
             popIn(input);
             input.focus();
             input.select();
+        };
+        box.title.classList.add('cg-set-name');
+        box.title.setAttribute('role', 'button');
+        box.title.tabIndex = 0;
+        box.title.title = 'Rename the set';
+        box.title.addEventListener('click', rename);
+        box.title.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') rename();
         });
-        const drop = button(
-            'DELETE',
-            () => {
+        function drop(): void {
                 const was = setOf(id);
                 box.close();
                 const card = section.querySelector<HTMLElement>(
@@ -629,26 +672,7 @@ export function library(fresh?: Set<string>): HTMLElement {
                 };
                 if (card) fold(card, gone);
                 else gone();
-            },
-            'cg-btn cg-btn-quiet',
-        );
-        const out = button('EXPORT', () => void exportSet(id), 'cg-btn');
-        // every song in order, each in its key and order there, as the song's own Print would: a PDF of the set
-        const print = button(
-            'PRINT',
-            () => {
-                const now = setOf(id);
-                const look = { simple: pref('cg-simple', false), numbers: pref('cg-numbers', false) };
-                const songs = (now?.entries ?? []).flatMap((e) => {
-                    const s = song(e.song);
-                    return s ? [printable(s, asInSet(s, e, look))] : [];
-                });
-                if (!now || !songs.length) return toast('Add a song first');
-                void printSet(now.name, songs);
-            },
-            'cg-btn',
-        );
-        box.foot.append(drop, rename, print, out, toggle);
+        }
         fill();
     };
 
@@ -674,6 +698,8 @@ function fold(card: HTMLElement, then: () => void): void {
     run.addEventListener('finish', then);
 }
 
+const TRASH_ICON =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 const IMPORT_ICON =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>';
 const MORE_ICON =

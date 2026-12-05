@@ -832,6 +832,35 @@ textarea {
     transform-origin: top right;
 }
 
+/* auto-scroll: the tempo it glides at, then START */
+.cg-scroll-pop {
+    padding: 0.7rem;
+}
+
+.cg-scroll-tempo {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.3rem 0 0.6rem;
+}
+
+.cg-scroll-bpm {
+    width: 6rem;
+    margin: 0;
+    font-size: 1.3rem;
+    text-align: center;
+}
+
+.cg-scroll-unit {
+    color: var(--cg-muted);
+    font: 600 0.75rem var(--cg-mono);
+    letter-spacing: 0.1em;
+}
+
+.cg-scroll-go {
+    width: 100%;
+}
+
 .cg-pop[hidden] {
     display: none;
 }
@@ -2213,10 +2242,72 @@ body:has(.cg-has-stepbar) .cg-toast {
     border-top: 1px solid var(--cg-line);
 }
 
-/* a set's SHARE sits in its header, beside the close */
-.cg-lib-sheet .cg-chooser-head > .cg-btn-small {
+/* a set's header: its name (tap to rename), then SHARE, the bin and the close, evenly apart */
+.cg-lib-sheet .cg-chooser-head {
+    gap: 0.5rem;
+}
+
+.cg-set-share {
+    position: relative;
     flex: none;
-    margin-left: auto;
+}
+
+/* the set's ways out drop from SHARE, lined up with its right edge */
+.cg-set-share .cg-pop {
+    right: 0;
+    z-index: 3;
+}
+
+.cg-set-name {
+    cursor: pointer;
+}
+
+.cg-set-trash {
+    flex: none;
+    transition: color 0.15s;
+}
+
+/* asking first: the bin says what a second tap does */
+.cg-set-trash.cg-sure {
+    width: auto;
+    padding: 0 0.6rem;
+    border: 1px solid #ff6b6b;
+    border-radius: 999px;
+    color: #ff6b6b;
+    font: 600 0.72rem var(--cg-mono);
+    letter-spacing: 0.08em;
+}
+
+/* the green + under the songs: add more */
+.cg-set-add {
+    display: block;
+    width: 100%;
+    min-height: 3rem;
+    margin: 0.5rem 0 0.2rem;
+    border: 1px dashed var(--cg-accent);
+    border-radius: 12px;
+    background: rgb(197 251 69 / 0.08);
+    color: var(--cg-accent);
+    font: 600 1.4rem/1 var(--cg-sans);
+    cursor: pointer;
+}
+
+/* choosing songs: what to do and DONE, on one line */
+.cg-set-adding {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-bottom: 0.4rem;
+}
+
+.cg-set-adding .cg-pop-label {
+    margin: 0;
+}
+
+/* nothing left in a set's foot: no rule over nothing */
+.cg-chooser-foot:empty {
+    display: none;
 }
 
 /* Lyrics editor: the whole screen */

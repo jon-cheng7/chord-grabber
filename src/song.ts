@@ -27,6 +27,8 @@ import {
     usesFlats,
 } from './music/theory.ts';
 import { parseSheet, type Line } from './parse.ts';
+import { autoScroll, type Scroller } from './autoscroll.ts';
+import { openPop, popover } from './pop.ts';
 import { printSong } from './print.ts';
 import { printable } from './printable.ts';
 import type { MelodyPanel, StylePanel } from './lab/site.ts';
@@ -487,7 +489,54 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             ],
         },
     ]);
-    bar.append(back, titles, playBtn, shareBtn, menuBtn, sharePop, menuPop);
+    // auto-scroll: asked the song's tempo, then the page glides at it; tapped again, it stops
+    let scrolling: Scroller | null = null;
+    const scrollBtn = button('', () => (scrolling ? scrolling.stop() : openPop(scrollPop, scrollBtn)), 'cg-icon');
+    const syncScroll = (): void => {
+        scrollBtn.innerHTML = scrolling ? STOP_ICON : SCROLL_ICON;
+        scrollBtn.setAttribute('aria-label', scrolling ? 'Stop scrolling' : 'Scroll by itself');
+        scrollBtn.classList.toggle('cg-on', scrolling !== null);
+    };
+    const scrollPop = el('div', 'cg-pop cg-scroll-pop');
+    scrollPop.hidden = true;
+    scrollPop.addEventListener('cg-open', () => {
+        const bpm = el('input', 'cg-typed-input cg-scroll-bpm');
+        bpm.type = 'number';
+        bpm.inputMode = 'numeric';
+        bpm.min = String(BPM_MIN);
+        bpm.max = String(BPM_MAX);
+        bpm.value = String(beat.bpm);
+        bpm.setAttribute('aria-label', 'Tempo in beats a minute');
+        const go = (): void => {
+            const n = Math.round(Number(bpm.value));
+            if (!n) return;
+            const tempo = Math.min(BPM_MAX, Math.max(BPM_MIN, n));
+            if (tempo !== beat.bpm) keepBeat({ ...beat, bpm: tempo }, false);
+            popOut(scrollPop);
+            startScroll();
+        };
+        bpm.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') go();
+        });
+        const tempo = el('div', 'cg-scroll-tempo');
+        tempo.append(bpm, el('span', 'cg-scroll-unit', 'BPM'));
+        scrollPop.replaceChildren(
+            el('p', 'cg-pop-label', 'SCROLL AT THE SONG’S TEMPO'),
+            tempo,
+            button('START', go, 'cg-btn cg-btn-primary cg-scroll-go'),
+        );
+    });
+    const startScroll = (): void => {
+        if (view === 'pages') return toast('Auto-scroll runs in scroll view');
+        if (stepping) stopStep();
+        scrolling = autoScroll(sheet, beat.bpm, beat.meter, () => {
+            scrolling = null;
+            syncScroll();
+        });
+        syncScroll();
+    };
+    syncScroll();
+    bar.append(back, titles, scrollBtn, playBtn, shareBtn, menuBtn, sharePop, menuPop, scrollPop);
     const setView = (next: View): void => {
         view = next;
         setPref('cg-view', view);
@@ -1091,6 +1140,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     addEventListener('resize', resize);
     addEventListener('scroll', pin, { passive: true });
     leaveSong = () => {
+        scrolling?.stop();
         wide.removeEventListener('change', rail);
         edit?.remove();
         edit = null;
@@ -1132,7 +1182,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         sheet.classList.toggle('cg-reharm', reharm && !editNow);
         sheet.classList.toggle('cg-editing', editNow);
         // editing: only the sheet and its panel answer; the rest dims and takes no taps or keys
-        for (const part of [back, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
+        for (const part of [back, scrollBtn, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
             part.inert = editNow;
             part.classList.toggle('cg-inert', editNow);
         }
@@ -1515,6 +1565,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     };
     /** at: a chord's row:piece in the full sheet, else the first on screen */
     const startStep = (at?: string): void => {
+        scrolling?.stop();
         // playing ends editing
         if (editing === s.id) editing = null;
         if (melody?.armed()) {
@@ -1656,6 +1707,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
 
     /** edit mode: the sheet edited where it's drawn */
     const startEdit = (): void => {
+        scrolling?.stop();
         if (stepping) stopStep();
         closeChooser();
         editing = s.id;
@@ -1855,81 +1907,10 @@ const PLAY_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const STOP_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const SCROLL_ICON =
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13M7 12l5 5 5-5"/><path d="M5 21h14"/></svg>';
 const SHARE_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const MENU_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>';
 
-interface Item {
-    label: string;
-    /** a check when true; plain action when absent */
-    on?: () => boolean;
-    pick: () => void;
-}
-
-interface Group {
-    label?: string;
-    items: Item[];
-}
-
-/** a small menu card under the bar; picking anything closes it */
-function popover(groups: Group[]): HTMLDivElement {
-    const pop = el('div', 'cg-pop');
-    pop.hidden = true;
-    pop.setAttribute('role', 'menu');
-    const refresh: (() => void)[] = [];
-    for (const group of groups) {
-        const section = el('div', 'cg-pop-group');
-        if (group.label) section.append(el('p', 'cg-pop-label', group.label));
-        for (const item of group.items) {
-            const row = button(
-                '',
-                () => {
-                    item.pick();
-                    popOut(pop);
-                },
-                'cg-pop-item',
-            );
-            row.setAttribute('role', item.on ? 'menuitemcheckbox' : 'menuitem');
-            const check = el('span', 'cg-pop-check', '✓');
-            row.append(el('span', 'cg-pop-text', item.label), check);
-            if (item.on) {
-                const on = item.on;
-                refresh.push(() => {
-                    check.hidden = !on();
-                    row.setAttribute('aria-checked', String(on()));
-                });
-            } else check.hidden = true;
-            section.append(row);
-        }
-        pop.append(section);
-    }
-    pop.addEventListener('cg-open', () => refresh.forEach((r) => r()));
-    return pop;
-}
-
-let openNow: HTMLElement | null = null;
-
-function openPop(pop: HTMLElement, from: HTMLElement): void {
-    if (openNow && openNow !== pop) popOut(openNow);
-    if (!pop.hidden) {
-        popOut(pop);
-        return;
-    }
-    pop.dispatchEvent(new Event('cg-open'));
-    popIn(pop);
-    openNow = pop;
-    // tap anywhere else closes it
-    const away = (e: PointerEvent): void => {
-        const t = e.target as Node;
-        if (pop.contains(t) || from.contains(t)) return;
-        popOut(pop);
-        document.removeEventListener('pointerdown', away);
-    };
-    document.addEventListener('pointerdown', away);
-    pop.addEventListener(
-        'cg-closed',
-        () => document.removeEventListener('pointerdown', away),
-        { once: true },
-    );
-}
