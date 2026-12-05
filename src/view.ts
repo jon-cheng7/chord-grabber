@@ -289,6 +289,8 @@ export function printed(
     view: View,
     /** a section's name, for one with no heading of its own (the start) */
     name: (id: string) => string,
+    /** a chord written into the endings' words, as the sheet draws it under that key change */
+    chord: (name: string, lift: number) => string = (n) => n,
 ): { lines: Line[]; lift: number[] } {
     const lines: Line[] = [];
     const lift: number[] = [];
@@ -307,7 +309,7 @@ export function printed(
         lines.push(line);
         lift.push(view.lift[r] ?? 0);
     };
-    const { endings, exits } = waysOut(view, name);
+    const { endings, exits } = waysOut(view, name, chord);
     view.blocks.forEach((b, i) => {
         const change = keyIn(b.id) !== null;
         const key = change ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`;
@@ -379,6 +381,7 @@ const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? '
 function waysOut(
     view: View,
     name: (id: string) => string,
+    chord: (name: string, lift: number) => string,
 ): { endings: Map<string, string>; exits: Set<number> } {
     const keyOf = (b: Block): string => (keyIn(b.id) !== null ? `${b.id}@${b.start}` : `${b.id}|${b.sig}`);
     const labelOf = (b: Block): string => {
@@ -389,7 +392,10 @@ function waysOut(
         rows
             .flatMap((r) => {
                 const line = view.lines[r];
-                return line?.kind === 'chords' ? [line.items.flatMap((p) => (p.chord ? [p.chord] : [])).join(' ')] : [];
+                const lift = view.lift[r] ?? 0;
+                return line?.kind === 'chords'
+                    ? [line.items.flatMap((p) => (p.chord ? [chord(p.chord, lift)] : [])).join(' ')]
+                    : [];
             })
             .join(' | ');
     const times = new Map<string, { block: number; tail: string; next: string }[]>();

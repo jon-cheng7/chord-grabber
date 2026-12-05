@@ -28,6 +28,7 @@ import {
 } from './music/theory.ts';
 import { parseSheet, type Line } from './parse.ts';
 import { printSong } from './print.ts';
+import { printable } from './printable.ts';
 import type { MelodyPanel, StylePanel } from './lab/site.ts';
 import { fingers } from './fingers.ts';
 import {
@@ -59,7 +60,6 @@ import { renderSheet } from './render.ts';
 import {
     buildView,
     compact,
-    printed,
     type Compact,
     type Keys,
     type Step,
@@ -398,22 +398,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                     label: 'Print',
                     pick: () =>
                         // in order, each section written once; a repeat says "To Chorus"
-                        printSong(
-                            s,
-                            renderSheet(
-                                ((c) => display(c.lines, c.lift))(
-                                    printed(
-                                        current(),
-                                        (id) =>
-                                            sections.library.find((x) => x.id === id)
-                                                ?.label ?? id,
-                                    ),
-                                ),
-                            ),
-                            keyLabel(),
-                            // the order as the bar shows it, without reharm's marks
-                            orderTags().map((t) => t.replace(/\*$/, '')),
-                        ),
+                        printSong(printable(s, { shift, capo, order, edits, simple: simpleNow(), numbers: numbersNow() })),
                 },
             ],
         },

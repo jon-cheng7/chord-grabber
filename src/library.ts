@@ -4,6 +4,8 @@ import { collapse, popIn, popOut, rise, sheetIn, sheetOut } from './animate.ts';
 import { exportSet, exportSong, importFiles } from './files.ts';
 import { shiftKey } from './music/theory.ts';
 import { parseSheet } from './parse.ts';
+import { printSet } from './print.ts';
+import { asInSet, printable } from './printable.ts';
 import { sheetKey } from './reharm.ts';
 import { makeSetLink, sendLink } from './share.ts';
 import { sortable } from './sort.ts';
@@ -17,6 +19,7 @@ import {
     setEntries,
     setInSet,
     sets,
+    pref,
     song,
     songs,
     type Saved,
@@ -630,7 +633,22 @@ export function library(fresh?: Set<string>): HTMLElement {
             'cg-btn cg-btn-quiet',
         );
         const out = button('EXPORT', () => void exportSet(id), 'cg-btn');
-        box.foot.append(drop, rename, out, toggle);
+        // every song in order, each in its key and order there, as the song's own Print would: a PDF of the set
+        const print = button(
+            'PRINT',
+            () => {
+                const now = setOf(id);
+                const look = { simple: pref('cg-simple', false), numbers: pref('cg-numbers', false) };
+                const songs = (now?.entries ?? []).flatMap((e) => {
+                    const s = song(e.song);
+                    return s ? [printable(s, asInSet(s, e, look))] : [];
+                });
+                if (!now || !songs.length) return toast('Add a song first');
+                void printSet(now.name, songs);
+            },
+            'cg-btn',
+        );
+        box.foot.append(drop, rename, print, out, toggle);
         fill();
     };
 

@@ -1,6 +1,6 @@
 // Print: letter paper, the type as big as fills it but never so small it can't be read from the piano stand. One
 // page if it'll go, else as few as it takes. A section never breaks across pages, and breaks across columns only
-// when that fills the page better
+// when that fills the page better. A phone prints pictures of the pages as a computer lays them out
 
 import type { SongSource } from './ug.ts';
 
@@ -9,12 +9,12 @@ const PAPER_W = 8.5 * 96;
 const PAPER_H = 11 * 96;
 // a little spare so it never spills
 const SPARE = 0.2 * 96;
-// iOS prints inside half-inch margins of its own, with its footer in them, whatever the page asks: there the sheet
-// is measured to the space left, with no margin of its own
+// iOS prints inside half-inch margins of its own, with its footer in them, whatever the page asks
 const IOS =
     /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const BROWSER = IOS ? 0.5 : 0;
+// a phone lays a page out its own way: there each page is drawn as on a computer, then printed as a picture
+const PHONE = matchMedia('(pointer: coarse)').matches;
 
 interface Fit {
     cols: number;
@@ -28,7 +28,7 @@ interface Fit {
 // the type's range, in px: from as big as still looks like a chord sheet down to as small as reads at arm's length
 const BIGGEST = 16;
 const SMALLEST = 12;
-const MARGINS = IOS ? [0] : [0.5, 0.4, 0.3];
+const MARGINS = [0.5, 0.4, 0.3];
 /** every way to lay out the page, each to be grown as big as it fits */
 const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
     [1, 2].flatMap((cols) => MARGINS.map((margin) => ({ cols, margin, split }))),
@@ -36,7 +36,7 @@ const LAYOUTS: Omit<Fit, 'px'>[] = [false, true].flatMap((split) =>
 /** px a layout must win by to be worth it: sections split across columns, then narrower margins */
 const cost = (f: Fit): number => (f.split ? 0.5 : 0) + (0.5 - f.margin) * 5;
 // a section too long for a page even on its own: pages as they fall
-const FALLBACK: Fit = { cols: 2, px: SMALLEST, margin: IOS ? 0 : 0.4, split: true };
+const FALLBACK: Fit = { cols: 2, px: SMALLEST, margin: 0.4, split: true };
 
 function el(tag: string, className: string, text?: string): HTMLElement {
     const node = document.createElement(tag);
@@ -60,9 +60,87 @@ function sections(sheet: DocumentFragment): HTMLElement[] {
     return parts;
 }
 
-/** order: the arrangement's short names, to read at a glance before the sheet */
-export function printSong(song: SongSource, sheet: DocumentFragment, key: string, order: string[]): void {
-    document.querySelector('.cg-print')?.remove();
+/** the page's fonts, written into it: a picture can't fetch its own */
+let fonts: Promise<string> | null = null;
+const fontFaces = (): Promise<string> =>
+    (fonts ??= (async (): Promise<string> => {
+        const href = document.querySelector<HTMLLinkElement>('link[href*="fonts.googleapis"]')?.href;
+        if (!href) return '';
+        const css = await (await fetch(href)).text();
+        // only the latin faces: the rest would be weight for nothing
+        const faces = css.split(/(?=\/\* )/).filter((f) => /^\/\* latin(-ext)? \*\//.test(f));
+        const inlined = await Promise.all(
+            faces.map(async (face) => {
+                const url = /url\(([^)]+)\)/.exec(face)?.[1];
+                if (!url) return face;
+                const blob = await (await fetch(url)).blob();
+                const data = await new Promise<string>((done) => {
+                    const reader = new FileReader();
+                    reader.onload = () => done(String(reader.result));
+                    reader.readAsDataURL(blob);
+                });
+                return face.replace(url, data);
+            }),
+        );
+        return inlined.join('\n');
+    })().catch(() => ''));
+
+/** the app's own styles, as text */
+const styles = (): string =>
+    [...document.styleSheets]
+        .flatMap((sheet) => {
+            try {
+                return [...sheet.cssRules].map((r) => r.cssText);
+            } catch {
+                // another site's sheet: the fonts come in on their own
+                return [];
+            }
+        })
+        .join('\n');
+
+/** a page drawn as a picture at a computer's size: the same lines, wraps and columns whatever prints it */
+function picture(page: HTMLElement, w: number, h: number, css: string): HTMLImageElement {
+    const xhtml = new XMLSerializer().serializeToString(page);
+    const svg =
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+        `<foreignObject width="${w}" height="${h}"><style><![CDATA[${css.replace(/]]>/g, ']] >')}]]></style>${xhtml}</foreignObject></svg>`;
+    const img = document.createElement('img');
+    img.className = 'cg-print-pic';
+    img.alt = '';
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    return img;
+}
+
+/** a song ready for paper: its sheet as drawn, its key, and its order's short names, read at a glance first */
+export interface Printable {
+    song: SongSource;
+    sheet: DocumentFragment;
+    key: string;
+    order: string[];
+}
+
+export function printSong(p: Printable): Promise<void> {
+    return printAll([p], p.song.title);
+}
+
+/** a whole set, each song on its own pages, fitted on its own; saved as a PDF, it's named after the set */
+export function printSet(name: string, songs: Printable[]): Promise<void> {
+    return printAll(songs, name);
+}
+
+async function printAll(songs: Printable[], title: string): Promise<void> {
+    for (const old of document.querySelectorAll('.cg-print')) old.remove();
+    for (const p of songs) await laidOut(p);
+    // a PDF takes the page's title for its name
+    const was = document.title;
+    document.title = title;
+    addEventListener('afterprint', () => (document.title = was), { once: true });
+    // kept until the next print: iOS fires afterprint before it renders
+    window.print();
+}
+
+/** one song laid out on its pages, left in the document to print */
+async function laidOut({ song, sheet, key, order }: Printable): Promise<void> {
     const page = el('div', 'cg-print cg-print-measure');
     const head = el('header', 'cg-print-head');
     head.append(el('h1', 'cg-print-title', song.title));
@@ -81,7 +159,7 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
     const sheetFor = ({ margin, split }: Fit, first: boolean): HTMLElement => {
         const body = el('div', 'cg-sheet cg-print-sheet');
         body.classList.toggle('cg-print-split', split);
-        const room = PAPER_H - 2 * (margin + BROWSER) * 96 - SPARE;
+        const room = PAPER_H - 2 * margin * 96 - SPARE;
         // later pages carry their own top margin, inside their height
         body.style.height = `${first ? room - head.offsetHeight : room + margin * 96}px`;
         page.append(body);
@@ -94,7 +172,7 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
         page.style.setProperty('--cg-print-cols', String(f.cols));
         page.style.setProperty('--cg-size', `${f.px}px`);
         page.style.setProperty('--cg-print-margin', `${f.margin}in`);
-        page.style.width = `${PAPER_W - 2 * (f.margin + BROWSER) * 96}px`;
+        page.style.width = `${PAPER_W - 2 * f.margin * 96}px`;
         for (const old of page.querySelectorAll('.cg-print-sheet')) old.remove();
         let body = sheetFor(f, true);
         let ok = true;
@@ -110,6 +188,32 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
         }
         return { pages: page.querySelectorAll('.cg-print-sheet').length, ok };
     };
+    /** each laid-out page as a picture in its place, the way a computer draws it */
+    const pictures = async (f: Fit): Promise<void> => {
+        const edge = 2 * f.margin * 96;
+        const w = PAPER_W - edge;
+        const h = PAPER_H - edge;
+        const css = `${styles()}\n${await fontFaces()}`;
+        const sheets = [...page.querySelectorAll<HTMLElement>('.cg-print-sheet')];
+        const pics = sheets.map((body, i) => {
+            const one = el('div', 'cg-print');
+            for (const v of ['--cg-print-cols', '--cg-size', '--cg-print-margin'])
+                one.style.setProperty(v, page.style.getPropertyValue(v));
+            one.style.cssText += `display:block;width:${w}px;height:${h}px;padding:0;overflow:hidden;font-family:var(--cg-sans);`;
+            const copy = body.cloneNode(true) as HTMLElement;
+            // on its own page: no margin over it, and the height it was laid out to
+            copy.style.paddingTop = '0';
+            copy.style.height = `${h - SPARE - (i === 0 ? head.offsetHeight : 0)}px`;
+            if (i === 0) one.append(head.cloneNode(true));
+            one.append(copy);
+            return picture(one, w, h, css);
+        });
+        await Promise.all(pics.map((img) => img.decode().catch(() => undefined)));
+        page.replaceChildren(...pics);
+        // iOS keeps its own margins round the picture; elsewhere the page's are the computer's
+        if (IOS) page.style.setProperty('--cg-print-margin', '0');
+    };
+
     /** a layout on as few pages as it can take, at the biggest type that keeps it to them; null when a section
      *  won't fit a page even alone */
     const grow = (l: Omit<Fit, 'px'>): { fit: Fit; pages: number } | null => {
@@ -141,8 +245,10 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
         )
             best = g;
     }
-    if (best) lay(best.fit);
-    else {
+    if (best) {
+        lay(best.fit);
+        if (PHONE) await pictures(best.fit);
+    } else {
         lay(FALLBACK);
         // one sheet, let run over as many pages as it needs
         const all = page.querySelectorAll<HTMLElement>('.cg-print-sheet');
@@ -157,7 +263,4 @@ export function printSong(song: SongSource, sheet: DocumentFragment, key: string
     }
     page.classList.remove('cg-print-measure');
     page.style.width = '';
-
-    // kept until the next print: iOS fires afterprint before it renders
-    window.print();
 }

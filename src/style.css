@@ -1402,6 +1402,18 @@ body:has(.cg-has-stepbar) .cg-toast {
     column-fill: auto;
 }
 
+/* a phone's page: drawn as a computer lays it out, printed as a picture, one to a page */
+.cg-print-pic {
+    display: block;
+    width: 100%;
+    height: auto;
+    break-after: page;
+}
+
+.cg-print-pic:last-child {
+    break-after: auto;
+}
+
 /* each page after the first: its own sheet, from the top of a new page, with the margin there */
 .cg-print-sheet + .cg-print-sheet {
     padding-top: var(--cg-print-margin, 0.5in);
@@ -1483,6 +1495,11 @@ body:has(.cg-has-stepbar) .cg-toast {
     body > .cg-print {
         display: block !important;
         padding: var(--cg-print-margin, 0.5in);
+    }
+
+    /* a set: each song from the top of a new page */
+    body > .cg-print + .cg-print {
+        break-before: page;
     }
 }
 
