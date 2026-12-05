@@ -140,12 +140,16 @@ function sheet(title: string, sub = ''): Sheet {
         if (closeOpen !== close) return;
         closeOpen = null;
         removeEventListener('keydown', esc);
+        document.documentElement.classList.remove('cg-locked');
         popOut(shade, () => shade.remove());
         sheetOut(box, () => box.remove());
     };
     head.append(titles, button('×', close, 'cg-icon'));
     box.append(head, list, foot);
     shade.addEventListener('click', close);
+    // the page behind stays put: a drag on the shade, or past the end of the list, doesn't scroll it
+    shade.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    document.documentElement.classList.add('cg-locked');
     addEventListener('keydown', esc);
     document.body.append(shade, box);
     popIn(shade);

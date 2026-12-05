@@ -2242,6 +2242,11 @@ body:has(.cg-has-stepbar) .cg-toast {
     border-top: 1px solid var(--cg-line);
 }
 
+/* a library sheet scrolls itself only, never on into the page behind */
+.cg-lib-sheet {
+    overscroll-behavior: contain;
+}
+
 /* a set's header: its name (tap to rename), then SHARE, the bin and the close, evenly apart, all on one middle
    line, with room above it and before the songs */
 .cg-lib-sheet .cg-chooser-head {
@@ -2325,49 +2330,69 @@ body:has(.cg-has-stepbar) .cg-toast {
     }
 }
 
-/* a phone's bin: pops up at the foot while a song's dragged, swells when it's over it */
+/* a phone's bin: a low, wide bell that rises out of the bottom edge while a song's dragged, and swells up when the
+   song's over it */
 .cg-drop-bin {
     position: fixed;
-    bottom: calc(1.4rem + env(safe-area-inset-bottom));
+    bottom: 0;
     left: 50%;
     z-index: 61;
+    width: min(82vw, 22rem);
+    height: calc(4.6rem + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    transform-origin: 50% 100%;
+    pointer-events: none;
+    animation: cg-bin-in 0.26s cubic-bezier(0.2, 0, 0, 1);
+    transition: transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.cg-bin-shape {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: rgb(255 107 107 / 0.2);
+    stroke: #ff6b6b;
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    transition: fill 0.18s;
+}
+
+.cg-bin-icon {
+    position: absolute;
+    top: 1.5rem;
+    left: 50%;
     display: grid;
-    place-items: center;
-    width: 3.8rem;
-    height: 3.8rem;
-    margin-left: -1.9rem;
-    border: 2px solid #ff6b6b;
-    border-radius: 50%;
-    background: rgb(255 107 107 / 0.18);
     color: #ff6b6b;
-    animation: cg-bin-in 0.18s ease-out;
-    transition:
-        transform 0.15s,
-        background 0.15s,
-        color 0.15s;
+    transform: translateX(-50%);
+    transition: color 0.18s;
 }
 
 .cg-drop-bin.cg-on {
-    transform: scale(1.25);
-    background: #ff6b6b;
+    transform: translateX(-50%) scale(1.1, 1.3);
+}
+
+.cg-drop-bin.cg-on .cg-bin-shape {
+    fill: #ff6b6b;
+}
+
+.cg-drop-bin.cg-on .cg-bin-icon {
     color: #fff;
 }
 
 .cg-drop-bin.cg-off {
-    animation: cg-bin-out 0.18s ease-in forwards;
+    animation: cg-bin-out 0.2s ease-in forwards;
 }
 
 @keyframes cg-bin-in {
     from {
-        opacity: 0;
-        transform: translateY(1.2rem) scale(0.8);
+        transform: translateX(-50%) translateY(100%);
     }
 }
 
 @keyframes cg-bin-out {
     to {
-        opacity: 0;
-        transform: translateY(1.2rem) scale(0.8);
+        transform: translateX(-50%) translateY(100%);
     }
 }
 

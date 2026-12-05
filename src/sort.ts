@@ -59,7 +59,8 @@ export function sortable(
             if (touch) {
                 bin = document.createElement('div');
                 bin.className = 'cg-drop-bin';
-                bin.innerHTML = BIN_ICON;
+                // a low, wide bell rising out of the bottom edge, the bin in its crown
+                bin.innerHTML = `<svg class="cg-bin-shape" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60C58 60 62 0 100 0S142 60 200 60Z"/></svg><span class="cg-bin-icon">${BIN_ICON}</span>`;
                 document.body.append(bin);
             }
         }
@@ -67,8 +68,10 @@ export function sortable(
         const isAway = (): boolean => {
             if (!out) return false;
             if (bin) {
+                // the bell's middle, where it stands up, not its long low tails
                 const b = bin.getBoundingClientRect();
-                return lastX > b.left - 16 && lastX < b.right + 16 && lastY > b.top - 16 && lastY < b.bottom + 16;
+                const side = b.width * 0.22;
+                return lastX > b.left + side && lastX < b.right - side && lastY > b.top - 24;
             }
             const box = list.getBoundingClientRect();
             return Math.abs(lastX - startX) > was.width * 0.35 || lastY < box.top - slot || lastY > box.bottom + slot;
@@ -123,7 +126,7 @@ export function sortable(
             if (bin) {
                 const b = bin;
                 b.classList.add('cg-off');
-                setTimeout(() => b.remove(), MS);
+                setTimeout(() => b.remove(), 240);
             }
             li.style.opacity = '';
         };
