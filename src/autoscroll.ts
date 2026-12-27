@@ -17,12 +17,16 @@ const BEATS: Record<Meter, number> = { '4/4': 4, '3/4': 3, '6/8': 2, '12/8': 4 }
 
 export interface Scroller {
     stop: () => void;
+    /** a new tempo, taken up where the song's got to */
+    tempo: (bpm: number) => void;
 }
 
 /** from wherever the page is, the sheet's lines glide past at tempo; done: it reached the last line, or was stopped */
 export function autoScroll(sheet: HTMLElement, bpm: number, meter: Meter, done: () => void): Scroller {
     const root = document.documentElement;
-    const each = (BARS * BEATS[meter] * 60) / bpm;
+    // seconds a line takes at this tempo
+    const per = (n: number): number => (BARS * BEATS[meter] * 60) / n;
+    let each = per(bpm);
     // where the page sits with each line in its place; measured again when the page changes shape
     let marks: number[] = [];
     const measure = (): void => {
@@ -77,7 +81,9 @@ export function autoScroll(sheet: HTMLElement, bpm: number, meter: Meter, done: 
         held = true;
         settle();
     };
-    const down = (): void => {
+    // a finger on the bar at the foot (setting the tempo) isn't one on the page
+    const down = (e: Event): void => {
+        if ((e.target as Element | null)?.closest?.('.cg-stepbar')) return;
         touching = true;
         held = true;
     };
@@ -107,7 +113,7 @@ export function autoScroll(sheet: HTMLElement, bpm: number, meter: Meter, done: 
         frame = requestAnimationFrame(tick);
     };
     const wait = window.setTimeout(() => (frame = requestAnimationFrame(tick)), first ? 600 : 0);
-    const on: [string, () => void][] = [
+    const on: [string, (e: Event) => void][] = [
         ['touchstart', down],
         ['touchend', up],
         ['touchcancel', up],
@@ -124,5 +130,13 @@ export function autoScroll(sheet: HTMLElement, bpm: number, meter: Meter, done: 
         for (const [type, f] of on) removeEventListener(type, f);
         done();
     }
-    return { stop };
+    return {
+        stop,
+        tempo: (n) => {
+            const next = per(n);
+            // the same place in the song, its time scaled to the new pace
+            t *= next / each;
+            each = next;
+        },
+    };
 }

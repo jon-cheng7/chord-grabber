@@ -60,6 +60,7 @@ src/edit-mode.ts edit mode: the sheet edited where it's drawn, its forms in a pa
 src/sheet-edit.ts the edits edit mode makes: chords, words, lines, sections
 src/audio.ts     the chord sounds, voice-led from chord to chord
 src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
+scripts/icons.ts the app's icon (a chord box, C major's fingers in green) for the tab, bookmarks and home screens, with the manifest, into public/; `pnpm icons`
 api/share.ts     short share links: a Vercel function keeping each share 90 days in Upstash Redis
 ```
 
@@ -97,7 +98,7 @@ Opened from a set, the order is kept on that set's entry, so a mashup is made fo
 
 ## Playing along
 
-**Auto-scroll** in the menu (under Playback) makes Play scroll the page instead of stepping through the chords by tap: it's one mode or the other, and Play starts and stops either. It goes at the tempo and time in Sound and rhythm. Every line of words or chords is taken as a four-bar progression, however many chords it has, and reaches its place a third of the way down on its bar; headings and gaps pass in the glide between lines, so it never falls behind them. It starts from wherever the page is (from the top, the first line settles first); a finger on the screen, a fling or a mouse wheel takes the page over, and once it's let go and still the glide carries on from there. It measures the lines again when the window or phone turns, and near the end it runs on to the last line rather than stalling where the page can't scroll further. It stops at the last line, and when editing starts; a tapped chord doesn't start stepping while it's the mode. Scroll view only (`src/autoscroll.ts`).
+**Auto-scroll** in the menu (under Playback) makes Play scroll the page instead of stepping through the chords by tap: it's one mode or the other, and Play starts and stops either. It goes at the song's tempo and time, the ones Sound and rhythm keeps; while it scrolls, a bar at the foot sets the tempo as it goes, typed in or tapped out on the beat with TAP, and the page picks up the new pace from where it is. Every line of words or chords is taken as a four-bar progression, however many chords it has, and reaches its place a third of the way down on its bar; headings and gaps pass in the glide between lines, so it never falls behind them. It starts from wherever the page is (from the top, the first line settles first); a finger on the screen, a fling or a mouse wheel takes the page over, and once it's let go and still the glide carries on from there. It measures the lines again when the window or phone turns, and near the end it runs on to the last line rather than stalling where the page can't scroll further. It stops at the last line, and when editing starts; a tapped chord doesn't start stepping while it's the mode. Scroll view only (`src/autoscroll.ts`).
 
 Sounds are synthesised in the page, no files: keys, piano, pad, organ, guitar (a Karplus–Strong string through an acoustic's body), marimba (a bar's note with its overtones two octaves and more above) and bells.
 

@@ -453,7 +453,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                         scrolling?.stop();
                         if (stepping) stopStep();
                         syncPlay();
-                        toast(scrollMode ? `Play scrolls at ${beat.bpm} BPM, set in Sound and rhythm` : 'Play steps through the chords');
+                        toast(scrollMode ? `Play scrolls at ${beat.bpm} BPM: set it at the foot as it goes` : 'Play steps through the chords');
                     },
                 },
                 {
@@ -513,13 +513,52 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             ? 'Scroll at the song’s tempo, from where the page is'
             : 'Play from the top of the screen, or tap any chord';
     };
+    // while it scrolls, a bar at the foot sets its tempo: typed, or tapped out on the beat
+    const scrollBar = el('div', 'cg-stepbar cg-scrollbar');
+    const bpmField = el('input', 'cg-typed-input cg-scroll-bpm');
+    bpmField.type = 'number';
+    bpmField.inputMode = 'numeric';
+    bpmField.min = String(BPM_MIN);
+    bpmField.max = String(BPM_MAX);
+    bpmField.setAttribute('aria-label', 'Tempo in beats a minute');
+    /** the scroll's tempo, kept as the song's own, the one Sound and rhythm plays at */
+    const setTempo = (n: number): void => {
+        if (!Number.isFinite(n) || n <= 0) return;
+        const bpm = Math.min(BPM_MAX, Math.max(BPM_MIN, Math.round(n)));
+        if (bpm !== beat.bpm) keepBeat({ ...beat, bpm }, false);
+        scrolling?.tempo(bpm);
+        bpmField.value = String(bpm);
+    };
+    bpmField.addEventListener('change', () => setTempo(Number(bpmField.value)));
+    bpmField.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') bpmField.blur();
+    });
+    // tapped on the beat: the last few taps' pace, once there are two close enough together
+    let taps: number[] = [];
+    const tapBtn = button(
+        'TAP',
+        () => {
+            const now = performance.now();
+            taps = [...taps.filter((x) => now - x < 2500), now].slice(-5);
+            if (taps.length < 2) return;
+            const gaps = taps.slice(1).map((x, i) => x - taps[i]!);
+            setTempo(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length));
+        },
+        'cg-btn cg-btn-small cg-scroll-tap',
+    );
+    scrollBar.append(el('span', 'cg-scroll-unit', 'TEMPO'), bpmField, el('span', 'cg-scroll-unit', 'BPM'), tapBtn);
     const startScroll = (): void => {
         if (view === 'pages') return toast('Auto-scroll runs in scroll view');
         if (stepping) stopStep();
         scrolling = autoScroll(sheet, beat.bpm, beat.meter, () => {
             scrolling = null;
             syncPlay();
+            popOut(scrollBar, () => scrollBar.remove());
         });
+        bpmField.value = String(beat.bpm);
+        taps = [];
+        document.body.append(scrollBar);
+        popIn(scrollBar);
         syncPlay();
     };
     bar.append(back, titles, playBtn, shareBtn, menuBtn, sharePop, menuPop);

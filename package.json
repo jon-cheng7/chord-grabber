@@ -14,7 +14,8 @@
         "format": "prettier --write .",
         "corpus": "node scripts/corpus.ts data/chordonomicon_v2.csv",
         "evaluate": "node scripts/evaluate.ts",
-        "tune": "node scripts/tune.ts"
+        "tune": "node scripts/tune.ts",
+        "icons": "node scripts/icons.ts"
     },
     "devDependencies": {
         "@spotify/basic-pitch": "^1.0.1",

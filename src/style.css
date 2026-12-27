@@ -857,8 +857,14 @@ textarea {
     letter-spacing: 0.1em;
 }
 
-.cg-scroll-go {
-    width: 100%;
+/* auto-scroll's foot bar: the tempo, typed or tapped, centred */
+.cg-scrollbar {
+    justify-content: center;
+    gap: 0.6rem;
+}
+
+.cg-scroll-tap {
+    min-width: 4.5rem;
 }
 
 .cg-pop[hidden] {
