@@ -705,6 +705,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         if (now === stuck) return;
         stuck = now;
         const tall = dock.getBoundingClientRect().height;
+        // room first: a page any shorter, even while measuring, snaps a scroll near its end back up
+        if (stuck) dock.style.marginBottom = `${tall}px`;
         dock.classList.toggle('cg-stuck', stuck);
         dock.style.marginBottom = stuck
             ? `${tall - dock.getBoundingClientRect().height}px`
