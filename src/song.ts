@@ -1890,11 +1890,9 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         // a mashup you've renamed keeps your name
         const named = s.mashup && s.title !== s.mashup.join(' / ');
         const title = named ? s.title : parts.join(' / ');
-        // reharm stays on this song's lines, which the new sheet starts with
+        // reharm stays on this song's lines
         const fresh = parseSheet(made.sheet);
-        const kept = edits.filter(
-            (e) => JSON.stringify(lines[e.line]) === JSON.stringify(fresh[e.line]),
-        );
+        const kept = carry(edits, lines, fresh, made.rows);
         if (s.mashup) {
             record('Mashup');
             updateSheet(

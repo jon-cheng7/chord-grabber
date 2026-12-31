@@ -161,17 +161,36 @@ const nth = (order: readonly string[], id: string, n: number): number => {
     return at;
 };
 
+/** an order with its sections' new ids. A key change goes with the last of its sections, and so does one after it
+ *  that only led back to the key before */
+function followed(order: readonly string[], moved: ReadonlyMap<string, string>): string[] {
+    const next: string[] = [];
+    let key = 'key:0';
+    let emptied = false;
+    for (let i = 0; i < order.length; ) {
+        const token = order[i]!.startsWith('key:') ? order[i++]! : null;
+        const from = i;
+        while (i < order.length && !order[i]!.startsWith('key:')) i++;
+        const kept = order.slice(from, i).flatMap((t) => moved.get(t) ?? []);
+        if (token && i > from && !kept.length) {
+            emptied = true;
+            continue;
+        }
+        if (token && !(emptied && token === key)) next.push(token);
+        key = token ?? key;
+        emptied = false;
+        next.push(...kept);
+    }
+    return next;
+}
+
 /** a song's sheet was edited: its orders, its own and its set entries', follow the moved ids; a section gone
  *  from it leaves them, a new one goes in where it sits in the sheet, and an order with no sections left goes
  *  back to as written */
 export function renameSections(songId: string, moved: Map<string, string>, added: readonly Added[] = []): void {
     const follow = (order: string[] | null | undefined): string[] | null | undefined => {
         if (!order) return order;
-        const next = order.flatMap((t): string[] => {
-            if (t.startsWith('key:')) return [t];
-            const to = moved.get(t);
-            return to ? [to] : [];
-        });
+        const next = followed(order, moved);
         // after the section it follows in the sheet, that same time round; else before the one after it; else last
         for (const a of added) {
             const after = a.prev ? nth(next, a.prev.id, a.prev.n) : -1;

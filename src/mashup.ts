@@ -31,10 +31,30 @@ export function cameFrom(label: string, made: readonly string[]): string | null 
 
 export interface Mashup {
     sheet: string;
+    /** each of its lines' place in the host's sheet, for reharm to follow; -1 for a new one */
+    rows: number[];
     /** the order with every borrowed section pointing at its copy in the new sheet */
     order: string[];
     /** the titles of the songs borrowed from, in the order they first come */
     from: string[];
+}
+
+/** a sheet with no headings gets one over each part, or the first one borrowed would make all of it one section */
+function headed(sheet: string, lines: readonly Line[]): { sheet: string; rows: number[] } {
+    if (lines.some((l) => l.kind === 'section')) return { sheet, rows: lines.map((_, i) => i) };
+    const starts = new Map(findSections(lines).library.map((s) => [s.rows[0], s.label]));
+    const labels = [...starts.values()];
+    let last = '';
+    const text = sheet.split(/\r\n?|\n/).flatMap((line) => {
+        const bare = line.replace(/\[\/?tab\]/g, '').trim();
+        const head = bare && !last ? [`[${labels.shift() ?? 'Part'}]`] : [];
+        last = bare;
+        return [...head, line];
+    });
+    return {
+        sheet: text.join('\n'),
+        rows: lines.flatMap((_, i) => (starts.has(i) ? [-1, i] : [i])),
+    };
 }
 
 /** the host's sheet with the sections its order borrows written in; null if none could be found */
@@ -78,7 +98,8 @@ export function mashUp(
     }
     if (!heading.size) return null;
 
-    const sheet = `${host.sheet.replace(/\s+$/, '')}\n${sheetText(extra)}`;
+    const mine = headed(host.sheet, lines);
+    const sheet = `${mine.sheet.replace(/\s+$/, '')}\n${sheetText(extra)}`;
     const next = parseSheet(sheet);
     const library = findSections(next).library;
     // the host's own sections by name; each borrowed one by its heading, the nth of a name for the nth used
@@ -95,6 +116,7 @@ export function mashUp(
     }
     return {
         sheet,
+        rows: mine.rows,
         order: order.flatMap((t): string[] => {
             if (keyIn(t) !== null) return [t];
             const to = borrowedSong(t) ? copy.get(t) : own.get(t);
