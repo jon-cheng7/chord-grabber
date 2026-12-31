@@ -1,7 +1,7 @@
 // Key from the chords: what's played, where sections start and land, what resolves
 
 import { parseChord } from '../music/chord.ts';
-import { minor, mod, pitch, shiftKey } from '../music/theory.ts';
+import { chordNotes, minor, mod, pitch, shiftKey } from '../music/theory.ts';
 import type { Slot } from './types.ts';
 
 /** all key-finding needs from a slot */
@@ -38,6 +38,8 @@ const MINOR_FIT: Record<number, Partial<Record<Kind, number>>> = {
     11: { dim: 0.5 },
 };
 const OFF = -1;
+// a neighbouring key this close to the top is still in the running
+const CLOSE = 0.6;
 
 function kindOf(quality: string): Kind {
     if (/^(?:dim|°|m7b5|ø)/.test(quality)) return 'dim';
@@ -107,7 +109,55 @@ export function rankKeys(
         );
         return { key: shiftKey(minorKey ? 'Cm' : 'C', tonic), score };
     });
-    return keys.sort((a, b) => b.score - a.score);
+    return settle(keys.sort((a, b) => b.score - a.score), slots);
+}
+
+/** how often a key's home chord opens a phrase or a section */
+function homeAt(slots: readonly KeySlot[], tonic: number, minorKey: boolean): number {
+    let n = 0;
+    let at: string | null = null;
+    for (const s of slots) {
+        const first = s.section !== at;
+        at = s.section;
+        if (!s.starts && !first) continue;
+        const c = parseChord(s.chord);
+        if (!c || pitch(c.root) !== tonic) continue;
+        const k = kindOf(c.quality);
+        if (k === (minorKey ? 'min' : 'maj') || k === 'open') n++;
+    }
+    return n;
+}
+
+/**
+ * keys a fourth apart share all but one note: C has B, F has B♭. Chords with neither
+ * (C Dm Am F) fit both, so where phrases set out from decides, not where they rest
+ */
+function settle(
+    ranked: { key: string; score: number }[],
+    slots: readonly KeySlot[],
+): { key: string; score: number }[] {
+    const top = ranked[0];
+    if (!top || top.score <= 0) return ranked;
+    const notes = new Set(
+        slots.flatMap((s) => {
+            const n = chordNotes(s.chord);
+            return [...n.tones, n.bass];
+        }),
+    );
+    const t = parseChord(top.key)!;
+    const minorKey = minor(t.quality);
+    const tonic = pitch(t.root);
+    for (const by of [5, 7]) {
+        const other = shiftKey(top.key, by);
+        const rival = ranked.find((r) => signature(r.key) === signature(other) && minor(parseChord(r.key)!.quality) === minorKey);
+        if (!rival || rival.score < top.score * CLOSE) continue;
+        // the lower key's seventh and the upper key's fourth
+        const low = signature(by === 5 ? top.key : other);
+        if (notes.has(mod(low + 11)) || notes.has(mod(low + 10))) continue;
+        if (homeAt(slots, mod(tonic + by), minorKey) > homeAt(slots, tonic, minorKey))
+            return [rival, ...ranked.filter((r) => r !== rival)];
+    }
+    return ranked;
 }
 
 /** the major key with the same notes: G for Em */

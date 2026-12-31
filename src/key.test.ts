@@ -70,3 +70,15 @@ test('no chords: the page key or nothing', () => {
     assert.equal(sheetKey('E', sheet('just words here')), 'E');
     assert.equal(sheetKey(null, sheet('just words here')), null);
 });
+
+test('no seventh to tell the keys apart: phrases start at home', () => {
+    assert.equal(
+        best(
+            '[Intro]', 'C Am F', 'C Dm F',
+            '[Verse 1]', 'C', 'Am', 'F', 'C/E Dm', 'C', 'Am', 'F', 'C/E Dm',
+            '[Chorus]', 'C F', 'Am F', 'C F', 'Dm F',
+            '[Bridge]', 'C F', 'C F', 'Am F', 'Dm F',
+        ),
+        'C',
+    );
+});
