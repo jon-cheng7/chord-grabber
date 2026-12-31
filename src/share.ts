@@ -2,7 +2,7 @@
 
 import type { Edit } from './edits.ts';
 import { readGroove, type Groove } from './groove.ts';
-import type { Saved, Setlist } from './store.ts';
+import { lookOf, type Look, type Saved, type Setlist } from './store.ts';
 import type { SongSource } from './ug.ts';
 
 export interface Shared {
@@ -16,6 +16,8 @@ export interface Shared {
     mashup: string[] | null;
     /** the pattern, time and tempo it was played in */
     groove: Groove | null;
+    /** opens straight into its slideshow */
+    show: boolean;
 }
 
 const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
@@ -26,6 +28,7 @@ const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
     sheet: String(o.sheet ?? ''),
     url: typeof o.url === 'string' ? o.url : null,
     ...(typeof o.own === 'string' && { own: o.own }),
+    ...(typeof o.ccli === 'string' && { ccli: o.ccli }),
 });
 
 async function squeeze(text: string): Promise<string> {
@@ -87,8 +90,9 @@ export async function makeLink(
     arrangement: readonly string[] | null,
     mashup: readonly string[] | null = null,
     groove: Groove | null = null,
+    show = false,
 ): Promise<string> {
-    const { title, artist, key, capo, sheet, url, own } = song;
+    const { title, artist, key, capo, sheet, url, own, ccli } = song;
     const data = await squeeze(
         JSON.stringify({
             title,
@@ -98,12 +102,14 @@ export async function makeLink(
             sheet,
             url,
             ...(own && { own }),
+            ...(ccli && { ccli }),
             shift,
             fret,
             edits,
             arrangement,
             ...(mashup && { mashup }),
             ...(groove && { groove }),
+            ...(show && { show }),
         }),
     );
     return shorten('s', data);
@@ -124,12 +130,17 @@ export interface SharedSet {
     songs: SetSong[];
     /** in order: which song, its key there, its own order there */
     entries: { i: number; shift: number; arrangement?: string[] | null }[];
+    /** its slideshow's look */
+    look?: Look;
+    /** opens straight into its slideshow */
+    show: boolean;
 }
 
 /** the whole set: each song once, however many times it comes round */
 export async function makeSetLink(
     set: Setlist,
     find: (id: string) => Saved | null,
+    show = false,
 ): Promise<string> {
     const ids = [...new Set(set.entries.map((e) => e.song))].filter((id) => find(id));
     const songs = ids.map((id): SetSong => {
@@ -142,6 +153,7 @@ export async function makeSetLink(
             sheet: s.sheet,
             url: s.url,
             ...(s.own && { own: s.own }),
+            ...(s.ccli && { ccli: s.ccli }),
             edits: s.edits ?? [],
             arrangement: s.arrangement ?? null,
             fret: s.fret ?? null,
@@ -153,6 +165,8 @@ export async function makeSetLink(
         JSON.stringify({
             id: set.id,
             name: set.name,
+            ...(set.look && { look: set.look }),
+            ...(show && { show }),
             songs,
             entries: set.entries.flatMap((e) => {
                 const i = ids.indexOf(e.song);
@@ -214,6 +228,8 @@ export async function readSharedSet(data: string): Promise<SharedSet | null> {
             name: o.name,
             songs,
             entries,
+            ...(o.look && typeof o.look === 'object' ? { look: lookOf(o.look as Partial<Look>) } : {}),
+            show: o.show === true,
         };
     } catch {
         return null;
@@ -273,6 +289,7 @@ export async function readShared(data: string): Promise<Shared | null> {
                 arrangement: string[] | null;
                 mashup: unknown[];
                 groove: unknown;
+                show: unknown;
             }
         >;
         if (typeof o.sheet !== 'string') return null;
@@ -282,6 +299,7 @@ export async function readShared(data: string): Promise<Shared | null> {
             mashup: Array.isArray(o.mashup) ? o.mashup.map(String) : null,
             shift: typeof o.shift === 'number' ? o.shift : 0,
             fret: typeof o.fret === 'number' ? o.fret : 0,
+            show: o.show === true,
             edits: Array.isArray(o.edits) ? o.edits : [],
             arrangement: Array.isArray(o.arrangement)
                 ? o.arrangement.map(String)

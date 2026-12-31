@@ -35,13 +35,21 @@ const slug = (name: string): string =>
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'charts';
 
-/** phones get the share sheet (Save to Files); computers a download */
 async function hand(bundle: Bundle, name: string): Promise<void> {
     const file = new File(
         [JSON.stringify(bundle, null, 2)],
         `${slug(name)}.json`,
         { type: 'application/json' },
     );
+    return handFile(file);
+}
+
+/** a file named after something, its ending given */
+export const fileFor = (blob: Blob, name: string, ending: string): File =>
+    new File([blob], `${slug(name)}.${ending}`, { type: blob.type });
+
+/** phones get the share sheet (Save to Files); computers a download */
+export async function handFile(file: File): Promise<void> {
     const touch = matchMedia('(pointer: coarse)').matches;
     if (touch && navigator.canShare?.({ files: [file] })) {
         try {
@@ -110,6 +118,7 @@ function readSong(v: unknown): Saved | null {
         sheet,
         url: text(o.url),
         own: text(o.own) ?? undefined,
+        ccli: text(o.ccli) ?? undefined,
         shift: typeof o.shift === 'number' ? o.shift : undefined,
         fret: typeof o.fret === 'number' ? o.fret : undefined,
         groove: readGroove(o.groove),

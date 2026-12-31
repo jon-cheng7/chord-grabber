@@ -43,7 +43,9 @@ export interface EditHooks {
     titles: HTMLElement;
     title: string;
     artist: string;
-    rename: (title: string, artist: string) => void;
+    /** its CCLI song number, for the slides' credit */
+    ccli: string;
+    rename: (title: string, artist: string, ccli: string) => void;
     asText: () => void;
     done: () => void;
 }
@@ -341,7 +343,7 @@ export function editMode(o: EditHooks): {
         show(label('NEW LINE'), area, row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
     }
 
-    /** the song's title and artist */
+    /** the song's title, artist and CCLI number */
     function details(): void {
         const field = (value: string, name: string): HTMLInputElement => {
             const input = el('input', 'cg-edit-input');
@@ -359,16 +361,31 @@ export function editMode(o: EditHooks): {
         o.titles.classList.add('cg-edit-on');
         const title = field(o.title, 'Title');
         const artist = field(o.artist, 'Artist');
+        const ccli = field(o.ccli, 'CCLI song #');
+        ccli.inputMode = 'numeric';
+        // SongSelect has the number; there's no other open way to look it up
+        const find = el('a', 'cg-btn cg-btn-small', 'FIND');
+        find.target = '_blank';
+        find.rel = 'noopener';
+        const aim = (): void => {
+            find.href = `https://songselect.ccli.com/search/results?search=${encodeURIComponent(`${title.value} ${artist.value}`.trim())}`;
+        };
+        aim();
+        title.addEventListener('input', aim);
+        artist.addEventListener('input', aim);
         const commit = (): void => {
             const t = title.value.trim();
             if (!t) return title.focus();
-            if (t === o.title && artist.value.trim() === o.artist) return idle();
-            o.rename(t, artist.value.trim());
+            const a = artist.value.trim();
+            const n = ccli.value.trim();
+            if (t === o.title && a === o.artist && n === o.ccli) return idle();
+            o.rename(t, a, n);
         };
         show(
             label('TITLE AND ARTIST'),
             row(title),
             row(artist),
+            row(ccli, find),
             row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
         );
     }

@@ -10,6 +10,8 @@ export interface SongSource {
     url: string | null;
     /** the key the reader says the chords are written in, over the guess from them */
     own?: string;
+    /** its CCLI song number, for the credit on slides */
+    ccli?: string;
 }
 
 const ENTITIES: Record<string, string> = {

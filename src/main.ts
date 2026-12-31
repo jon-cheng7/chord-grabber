@@ -13,6 +13,7 @@ import { parseSheet } from './parse.ts';
 import { readGroove } from './groove.ts';
 import { readShared, readSharedSet, readShort } from './share.ts';
 import { toast } from './toast.ts';
+import { startShow, startSongShow } from './present.ts';
 import { leave, renderSong, type Place } from './song.ts';
 import {
     markConnected,
@@ -155,8 +156,8 @@ function route(): void {
             const before = new Set([...songs().map((x) => x.id), ...sets().map((x) => x.id)]);
             const ids = got.songs.map((x) => {
                 // only the song itself: the rest is checked on its way in
-                const { title, artist, key, capo, sheet, url, own } = x;
-                const saved = save({ title, artist, key, capo, sheet, url, own });
+                const { title, artist, key, capo, sheet, url, own, ccli } = x;
+                const saved = save({ title, artist, key, capo, sheet, url, own, ccli });
                 setEdits(saved.id, x.edits);
                 setArrangement(saved.id, x.arrangement);
                 if (x.fret !== null) setFret(saved.id, x.fret);
@@ -170,6 +171,7 @@ function route(): void {
                 id: got.id,
                 name: got.name,
                 added: Date.now(),
+                ...(got.look && { look: got.look }),
                 entries: got.entries.map((e) => ({
                     song: ids[e.i]!,
                     shift: e.shift,
@@ -182,6 +184,8 @@ function route(): void {
             history.replaceState(null, '', '#');
             showHome(undefined, new Set([got.id, ...ids].filter((id) => !before.has(id))));
             toast(`Saved the set ${got.name}`);
+            // shared from its slideshow: it opens there
+            if (got.show) startShow(got.id, 0);
         });
         return;
     }
@@ -210,6 +214,9 @@ function route(): void {
                 edits: got.edits,
                 arrangement,
             });
+            // shared from its slideshow: it opens there
+            const now = got.show ? song(saved.id) : null;
+            if (now) startSongShow(now);
         });
         return;
     }

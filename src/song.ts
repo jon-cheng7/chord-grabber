@@ -14,6 +14,7 @@ import { closeEditor, openEditor, sheetText } from './editor.ts';
 import { editMode } from './edit-mode.ts';
 import { removeSection, type Change } from './sheet-edit.ts';
 import { closeArranger, openArranger } from './arranger.ts';
+import { startShow, startSongShow } from './present.ts';
 import { closeChooser, openChooser, type ChoiceGroup } from './chooser.ts';
 import { carry, chordAt, lineMap, spots, type Edit } from './edits.ts';
 import type { OptionGroup } from './engine/index.ts';
@@ -84,6 +85,7 @@ import {
     setEntryShift,
     setFret,
     setOwn,
+    setCcli,
     setGroove as keepGroove,
     updateSheet,
     setPref,
@@ -480,6 +482,11 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         {
             label: 'SONG',
             items: [
+                // the words as slides: from a set, from this song on through the rest
+                {
+                    label: 'Slideshow',
+                    pick: () => (inSet && place ? startShow(place.set, place.at) : startSongShow(song(s.id) ?? s)),
+                },
                 {
                     label: 'Edit song',
                     pick: () => startEdit(),
@@ -1296,8 +1303,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 titles,
                 title: s.title,
                 artist: s.artist,
-                rename: (title, artist) => {
+                ccli: s.ccli ?? '',
+                rename: (title, artist, ccli) => {
                     setDetails(s.id, title, artist);
+                    setCcli(s.id, ccli);
                     const fresh = song(s.id);
                     if (fresh) renderSong(app, fresh, place);
                     toast('Saved');

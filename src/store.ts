@@ -67,6 +67,7 @@ export function save(source: SongSource): Saved {
         id,
         added: Date.now(),
         own: source.own ?? old?.own,
+        ccli: source.ccli ?? old?.ccli,
         shift: old?.shift,
         fret: old?.fret,
         edits: old?.edits,
@@ -106,6 +107,14 @@ export function setOwn(id: string, own: string | null): void {
         songs().map((s) =>
             s.id === id ? { ...s, own: own ?? undefined } : s,
         ),
+    );
+}
+
+/** its CCLI song number; empty to clear */
+export function setCcli(id: string, ccli: string): void {
+    write(
+        SONGS,
+        songs().map((s) => (s.id === id ? { ...s, ccli: ccli || undefined } : s)),
     );
 }
 
@@ -274,6 +283,31 @@ export interface Setlist {
     /** in playing order; a song may come round twice */
     entries: Entry[];
     added: number;
+    /** how its slideshow looks; absent for the default */
+    look?: Look;
+}
+
+/** a slideshow's theme and layout */
+export interface Look {
+    theme: string;
+    font: string;
+    size: 'small' | 'medium' | 'large';
+    align: 'left' | 'centre' | 'right';
+    /** where the title and credits sit */
+    credits: 'bottom-left' | 'bottom-centre' | 'bottom-right' | 'hidden';
+}
+
+export const LOOK: Look = { theme: 'charts', font: 'geist', size: 'medium', align: 'centre', credits: 'bottom-centre' };
+
+/** a kept look, filled out; credits once kept at the top go to the foot on the same side */
+export function lookOf(kept: Partial<Look> | undefined): Look {
+    const look = { ...LOOK, ...kept };
+    const credits = String(look.credits).replace(/^top-/, 'bottom-') as Look['credits'];
+    return { ...look, credits };
+}
+
+export function setLook(id: string, look: Look): void {
+    change(id, (s) => ({ ...s, look }));
 }
 
 const SETS = 'cg-sets';
@@ -382,7 +416,7 @@ export function restoreSet(file: Setlist): void {
         writeSets([{ ...file, added: Date.now() }, ...list]);
         return;
     }
-    change(file.id, (s) => ({ ...s, name: file.name, entries: file.entries }));
+    change(file.id, (s) => ({ ...s, name: file.name, entries: file.entries, ...(file.look && { look: file.look }) }));
 }
 
 export function textSize(): number {
