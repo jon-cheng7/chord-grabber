@@ -20,7 +20,7 @@ export interface ArrangerOptions {
     keyName: (n: number) => string;
     done: (order: string[]) => void;
     /** a mashup: the song it started as, then each song brought in and the ids of its sections */
-    mashed?: { host: string; songs: { title: string; ids: string[] }[] };
+    mashed?: { host: string; songs: { title: string; sections: Section[] }[] };
     /** takes a song brought in back out of the mashup */
     unmash?: (title: string) => void;
 }
@@ -95,8 +95,10 @@ export function openArranger(o: ArrangerOptions): void {
             const c = button('', () => add(s.id, true), 'cg-chip cg-section-chip');
             c.append(
                 el('span', 'cg-chip-name', s.short),
-                el('span', 'cg-chip-why', s.label),
+                // under its song's name, a section needs no "· Song" after it
+            el('span', 'cg-chip-why', s.label.replace(/ · [^·]*$/, '')),
             );
+            if (s.from) c.classList.add('cg-chip-borrow');
             g.append(c);
         }
         return g;
@@ -106,7 +108,8 @@ export function openArranger(o: ArrangerOptions): void {
     const mashed = o.mashed;
     if (!mashed?.songs.length) chips.append(grid(own));
     else {
-        const theirs = new Set(mashed.songs.flatMap((m) => m.ids));
+        for (const s of mashed.songs.flatMap((m) => m.sections)) byId.set(s.id, s);
+        const theirs = new Set(mashed.songs.flatMap((m) => m.sections.map((x) => x.id)));
         chips.append(
             el('p', 'cg-arrange-song', mashed.host),
             grid(own.filter((s) => !theirs.has(s.id))),
@@ -123,7 +126,7 @@ export function openArranger(o: ArrangerOptions): void {
             out.setAttribute('aria-label', `Take ${m.title} out of the mashup`);
             const head = el('div', 'cg-arrange-song-head');
             head.append(el('p', 'cg-arrange-song', m.title), out);
-            chips.append(head, grid(own.filter((s) => m.ids.includes(s.id))));
+            chips.append(head, grid(m.sections));
         }
     }
 

@@ -671,12 +671,18 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 written ? shiftKey(written, shift + n) : `${n > 0 ? '+' : ''}${n}`,
             mashed: s.mashup && {
                 host: s.mashup[0] ?? s.title,
-                songs: s.mashup.slice(1).map((title) => ({
-                    title,
-                    ids: sections.library
-                        .filter((x) => cameFrom(x.label, s.mashup!) === title)
-                        .map((x) => x.id),
-                })),
+                songs: s.mashup.slice(1).map((title) => {
+                    const copies = sections.library.filter((x) => cameFrom(x.label, s.mashup!) === title);
+                    // every part of the song it came from, in its order: the copy where there is one
+                    const other = songs().find((x) => x.title === title && !x.mashup);
+                    const all = other
+                        ? borrowable(other).map(
+                              (b) =>
+                                  copies.find((c) => c.label === `${b.label} · ${title}`.slice(0, 40).trim()) ?? b,
+                          )
+                        : [];
+                    return { title, sections: [...all, ...copies.filter((c) => !all.includes(c))] };
+                }),
             },
             unmash,
             done: (next) => {

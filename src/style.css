@@ -2111,6 +2111,11 @@ body:has(.cg-has-stepbar) .cg-toast {
     text-transform: uppercase;
 }
 
+/* a part of the song not in the mashup yet */
+.cg-chip-borrow {
+    border-style: dashed;
+}
+
 .cg-arrange-song-head {
     display: flex;
     align-items: center;

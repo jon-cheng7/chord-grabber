@@ -186,7 +186,22 @@ function scanInline(line: string): { bare: string; chords: Placed[] } | null {
     return { bare, chords };
 }
 
+// a bass note typed a space off its chord: C /E, [ch]C[/ch] /E
+const SPACED_BASS = /(\S|\[\/ch\]) \/([A-G][#b♯♭]?)(?=[\s|]|$)/g;
+
+/** C /E read as C/E, the space moved after it so later chords keep their columns; only if it makes a chord line */
 function scanLine(line: string, marked: boolean): Scanned {
+    const joined = line.replace(SPACED_BASS, (_, before: string, bass: string) =>
+        before === '[/ch]' ? `/${bass}[/ch] ` : `${before}/${bass} `,
+    );
+    if (joined !== line) {
+        const scan = scanOnce(joined, marked);
+        if (scan.chordOnly) return scan;
+    }
+    return scanOnce(line, marked);
+}
+
+function scanOnce(line: string, marked: boolean): Scanned {
     if (!marked) return scanPlain(line);
     const scan = scanMarked(line);
     if (scan.chords.length) return scan;
