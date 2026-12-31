@@ -457,7 +457,8 @@ export function editMode(o: EditHooks): {
         area.setAttribute('aria-label', 'Words');
         const commit = (): void => {
             const words = area.value.trim();
-            save(words ? setWords(lines, r, words) : removeLine(lines, r), 'Change words');
+            // words cleared: its chords stay as a line of their own; no chords, the line goes
+            save(setWords(lines, r, words), 'Change words');
         };
         area.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {

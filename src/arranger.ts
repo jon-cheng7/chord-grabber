@@ -19,6 +19,10 @@ export interface ArrangerOptions {
     /** the key n semitones from this song's, by name */
     keyName: (n: number) => string;
     done: (order: string[]) => void;
+    /** a mashup: the song it started as, then each song brought in and the ids of its sections */
+    mashed?: { host: string; songs: { title: string; ids: string[] }[] };
+    /** takes a song brought in back out of the mashup */
+    unmash?: (title: string) => void;
 }
 
 const MS = 180;
@@ -84,16 +88,43 @@ export function openArranger(o: ArrangerOptions): void {
     head.append(title, button('×', closeArranger, 'cg-icon'));
     const strip = el('p', 'cg-arrange-strip');
 
-    // this song's own sections, tap to add to the end
-    const chips = el('div', 'cg-chips');
-    for (const s of o.library) {
-        if (s.from) continue;
-        const c = button('', () => add(s.id, true), 'cg-chip cg-section-chip');
-        c.append(
-            el('span', 'cg-chip-name', s.short),
-            el('span', 'cg-chip-why', s.label),
+    // this song's own sections, tap to add to the end; a mashup's under the song each came from
+    const grid = (sections: Section[]): HTMLDivElement => {
+        const g = el('div', 'cg-chips');
+        for (const s of sections) {
+            const c = button('', () => add(s.id, true), 'cg-chip cg-section-chip');
+            c.append(
+                el('span', 'cg-chip-name', s.short),
+                el('span', 'cg-chip-why', s.label),
+            );
+            g.append(c);
+        }
+        return g;
+    };
+    const own = o.library.filter((s) => !s.from);
+    const chips = el('div', 'cg-arrange-sections');
+    const mashed = o.mashed;
+    if (!mashed?.songs.length) chips.append(grid(own));
+    else {
+        const theirs = new Set(mashed.songs.flatMap((m) => m.ids));
+        chips.append(
+            el('p', 'cg-arrange-song', mashed.host),
+            grid(own.filter((s) => !theirs.has(s.id))),
         );
-        chips.append(c);
+        for (const m of mashed.songs) {
+            const out = button(
+                'REMOVE',
+                () => {
+                    closeArranger();
+                    o.unmash?.(m.title);
+                },
+                'cg-btn cg-btn-small',
+            );
+            out.setAttribute('aria-label', `Take ${m.title} out of the mashup`);
+            const head = el('div', 'cg-arrange-song-head');
+            head.append(el('p', 'cg-arrange-song', m.title), out);
+            chips.append(head, grid(own.filter((s) => m.ids.includes(s.id))));
+        }
     }
 
     const list = el('ol', 'cg-arrange-list');

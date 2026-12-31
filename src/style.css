@@ -2102,6 +2102,33 @@ body:has(.cg-has-stepbar) .cg-toast {
     display: none;
 }
 
+/* a mashup's sections, under the song each came from */
+.cg-arrange-song {
+    margin: 0.6rem 0 0.35rem;
+    color: var(--cg-muted);
+    font: 600 0.7rem var(--cg-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.cg-arrange-song-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.cg-arrange-song-head .cg-arrange-song {
+    margin: 0;
+    color: var(--cg-accent);
+}
+
+.cg-arrange-sections > .cg-chips + .cg-arrange-song-head {
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--cg-line);
+}
+
 /* another song's section: its title in the accent */
 .cg-arrange-borrowed .cg-arrange-label {
     color: var(--cg-accent);

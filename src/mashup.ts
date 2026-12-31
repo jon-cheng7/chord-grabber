@@ -20,6 +20,15 @@ export function borrowable(other: Saved): Section[] {
     }));
 }
 
+/** the song a mashup's section was brought in from, by its heading's "· Title"; null for the host's own */
+export function cameFrom(label: string, made: readonly string[]): string | null {
+    const at = label.lastIndexOf(' · ');
+    if (at < 0) return null;
+    // a long heading's title is cut short
+    const tail = label.slice(at + 3);
+    return made.slice(1).find((t) => tail && t.startsWith(tail)) ?? null;
+}
+
 export interface Mashup {
     sheet: string;
     /** the order with every borrowed section pointing at its copy in the new sheet */

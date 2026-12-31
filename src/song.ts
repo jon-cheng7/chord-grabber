@@ -9,10 +9,10 @@ import {
     type Sound,
 } from './audio.ts';
 import { borrowedSong, findSections, keyIn, sameSections } from './arrange.ts';
-import { borrowable, mashUp } from './mashup.ts';
+import { borrowable, cameFrom, mashUp } from './mashup.ts';
 import { closeEditor, openEditor, sheetText } from './editor.ts';
 import { editMode } from './edit-mode.ts';
-import type { Change } from './sheet-edit.ts';
+import { removeSection, type Change } from './sheet-edit.ts';
 import { closeArranger, openArranger } from './arranger.ts';
 import { closeChooser, openChooser, type ChoiceGroup } from './chooser.ts';
 import { carry, chordAt, lineMap, spots, type Edit } from './edits.ts';
@@ -133,6 +133,9 @@ interface Snap {
     edits: Edit[];
     order: string[] | null;
     at: number;
+    /** a mashup's songs then, with its name */
+    mashup: string[] | undefined;
+    title: string;
 }
 
 let kept: { id: string; past: Snap[]; future: Snap[] } | null = null;
@@ -666,6 +669,16 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             },
             keyName: (n) =>
                 written ? shiftKey(written, shift + n) : `${n > 0 ? '+' : ''}${n}`,
+            mashed: s.mashup && {
+                host: s.mashup[0] ?? s.title,
+                songs: s.mashup.slice(1).map((title) => ({
+                    title,
+                    ids: sections.library
+                        .filter((x) => cameFrom(x.label, s.mashup!) === title)
+                        .map((x) => x.id),
+                })),
+            },
+            unmash,
             done: (next) => {
                 if (next.some((t) => borrowedSong(t))) {
                     makeMashup(next);
@@ -1706,6 +1719,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         edits,
         order,
         at: Date.now(),
+        mashup: s.mashup,
+        title: s.title,
     });
     /** before a change: remember how it was */
     function record(why: string, merge = false): void {
@@ -1720,6 +1735,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     }
     const restore = (to: Snap): void => {
         if (to.sheet !== s.sheet) {
+            if (to.mashup?.join() !== s.mashup?.join())
+                setMashup(s.id, to.title, to.mashup);
             const updated = updateSheet(s.id, to.sheet, to.edits, to.order);
             keepShift(to.shift);
             setFret(s.id, to.capo);
@@ -1834,6 +1851,25 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 else toast('Song saved');
             },
         });
+    };
+
+    /** a song brought into the mashup taken out again: its sections leave the sheet and every order */
+    const unmash = (title: string): void => {
+        const made = s.mashup ?? [];
+        let c: Change = { lines: [...lines], from: lines.map((_, i) => i) };
+        for (;;) {
+            const row = c.lines.findIndex((l) => l.kind === 'section' && cameFrom(l.label, made) === title);
+            if (row < 0) break;
+            const was = c.from;
+            const next = removeSection(c.lines, row);
+            c = { lines: next.lines, from: next.from.map((f) => (f < 0 ? -1 : (was[f] ?? -1))) };
+        }
+        const parts = made.filter((t) => t !== title);
+        // a mashup you've renamed keeps your name
+        const named = s.title !== made.join(' / ');
+        setMashup(s.id, named ? s.title : parts.join(' / '), parts.length > 1 ? parts : undefined);
+        saveLines(c, 'Unmash');
+        toastUndo(`Took out ${title}`);
     };
 
     /** an order borrowing from another song makes a mashup, a song of its own; in a set its entry plays the

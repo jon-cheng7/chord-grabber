@@ -205,8 +205,8 @@ export function setDetails(id: string, title: string, artist: string): void {
     );
 }
 
-/** a mashup's name and the songs it's made of */
-export function setMashup(id: string, title: string, made: string[]): void {
+/** a mashup's name and the songs it's made of; none left, a plain song again */
+export function setMashup(id: string, title: string, made: string[] | undefined): void {
     write(
         SONGS,
         songs().map((s) => (s.id === id ? { ...s, title, mashup: made } : s)),
