@@ -22,3 +22,6 @@ declare module '@tombatossals/chords-db/lib/guitar.json' {
     const db: unknown;
     export default db;
 }
+
+/** the laptop's address on the local network under the dev server; empty in a real build */
+declare const __LAN__: string;

@@ -74,3 +74,8 @@ test('a part of one line sung over is that line once, with how many times', () =
     const slides = songSlides(parts('[Tag]', 'Holy is the Lord our God', 'Holy is the Lord our God', 'Holy is the Lord our God'));
     assert.deepEqual(slides, [['Holy is the Lord our God', '(x3)']]);
 });
+
+test('a word split for its chords is whole on the slide', () => {
+    const slides = songSlides(parts('[Chorus]', '[Db/F]All creation cries: [Db/F]Ho - [Bbm]ly', 'Holy fore [Db]ver', '[Bridge]', 'Holy forever, love me - always'));
+    assert.deepEqual(slides.flat(), ['All creation cries: Holy', 'Holy forever', 'Holy forever, love me - always']);
+});

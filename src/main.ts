@@ -14,6 +14,8 @@ import { readGroove } from './groove.ts';
 import { readShared, readSharedSet, readShort } from './share.ts';
 import { toast } from './toast.ts';
 import { startShow, startSongShow } from './present.ts';
+import { renderRemote } from './remote.ts';
+import { loadWords } from './words.ts';
 import { leave, renderSong, type Place } from './song.ts';
 import {
     markConnected,
@@ -136,6 +138,10 @@ function route(): void {
     leave();
     closeLibrary();
     const hash = location.hash.slice(1);
+    if (hash.startsWith('remote=') && app) {
+        renderRemote(app, hash.slice(7));
+        return;
+    }
     // a short link: fetched as the long one it stands for, then opened as that
     if (hash.startsWith('k=')) {
         if (app) renderReceiving(app);
@@ -273,4 +279,13 @@ function route(): void {
 }
 
 window.addEventListener('hashchange', route);
-route();
+// the common words mend sheets split for their chords: a moment's wait for them, else the sheet again once they're in
+let routed = false;
+const words = loadWords().catch(() => undefined);
+void words.then(() => {
+    if (routed && location.hash.startsWith('#song=')) route();
+});
+void Promise.race([words, new Promise((r) => setTimeout(r, 600))]).then(() => {
+    routed = true;
+    route();
+});

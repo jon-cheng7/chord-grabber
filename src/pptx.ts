@@ -101,7 +101,7 @@ const LAYOUT = `${HEAD}<p:sldLayout ${NS} preserve="1"><p:cSld name="Blank"><p:s
 /** the whole show as a .pptx */
 export function pptx(slides: readonly ShowSlide[], look: Look): Blob {
     const type = 'application/vnd.openxmlformats-officedocument';
-    const list = slides.length ? slides : [{ lines: [], at: 0, title: '', credit: null }];
+    const list = slides.length ? slides : [{ lines: [], at: 0, title: '', credit: null, part: null }];
     const files: [string, string][] = [
         [
             '[Content_Types].xml',

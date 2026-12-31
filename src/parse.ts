@@ -1,6 +1,7 @@
 // Chord sheet text → lines of chords and lyrics
 
 import { isChord, isChordLineFiller } from './music/chord.ts';
+import { mendSheet } from './words.ts';
 
 /** a chord sitting over the start of text; text may be empty */
 export interface Piece {
@@ -279,5 +280,5 @@ export function parseSheet(source: string): Line[] {
 
     while (lines[0]?.kind === 'blank') lines.shift();
     while (lines[lines.length - 1]?.kind === 'blank') lines.pop();
-    return lines;
+    return mendSheet(lines);
 }

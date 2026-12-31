@@ -41,6 +41,14 @@ Tap the right of the screen, space or → for the next slide; the left third or 
 
 The theme and layout are kept per set, and travel in its link. Every slide's foot has the song's title and artist (a mashup's, the song that part came from, so it changes with the song, with that song's CCLI number); under it, smaller and fainter, "CCLI Song # · CCLI Licence #", only once the licence number is set and only for a song with its number. A song's CCLI number goes beside its title and artist, where they're renamed in edit mode; a mashup's form has each of its songs, its own title, artist and CCLI number, filled from the song it came from when it's brought in and kept with the mashup; **FIND** opens a SongSelect search for it, the only place to look it up. It travels in links and files.
 
+### Phone remote
+
+**REMOTE** in the slideshow's bar shows a QR code. Scan it with a phone and the phone becomes the remote: a big next button, back, **BLACKOUT**, and the set's songs with their parts, one per row, to jump to, the one playing lit. One phone at a time, on any network: another that scans is told the remote's taken. Once a phone is in, the bar's REMOTE shows a dot and its panel says so, with **DISCONNECT**; leaving the slideshow disconnects too. Either way the room shuts, and the phone says the slideshow has ended, with a link back to Charts. Taps go through a small Cloudflare Worker (`remote/`), a room per slideshow, which keeps the show's last word so a phone joining late knows where things are; both ends reconnect on their own, the phone keeping its place through sleep. Deploy it with `pnpm remote` (Wrangler, once logged in); it lives at charts-remote.joncheng.ca.
+
+### Split words
+
+A word split for its chords is made whole as a song is read, on the sheet and the slides: "w orship" with a chord on the o reads "worship", the chord where it was. Two pieces join only when together they're a word and at least one of them isn't, so "a gain" and "for ever" stay apart. The words are SCOWL's common English words (sizes 10 to 35, `src/word-list.ts`, made by `pnpm words` from wordlist-english), fetched apart from the app, with worship words they lack listed by hand in `src/words.ts` and the song's own words. On slides, "Ho - ly" reads "Holy" too.
+
 ## Printing
 
 **Share** in the share menu sends a short link, `#k=` and eight letters, standing for one holding the song, in its key, with its capo, reharm, arrangement, mashup and groove (pattern, time and tempo); opening it saves the song as it was sent. The long link is kept on the server for 90 days under its code (`api/share.ts`); sharing the same thing again gives the same code and another 90 days, and once opened the song lives on the device, so an expired code only loses a link nobody opened. Offline, on `pnpm dev`, or with the server down, Share hands out the long link instead, which works as ever. **Print** in the share menu puts the arrangement under the title, as the order bar shows it (V1 PC C …), then lays the song out in that order, each section written once; when one comes round again it says "To Chorus" (or "To Chorus ×2" for two in a row) instead of writing it out again, and one played again straight after itself says "Repeat ×2". A reharmed copy is written out again under its own name. A section that goes somewhere different each time it's played gets its endings under it, "1st → Verse 2 · 2nd → Bridge · 3rd → G D Em C → Outro": back-to-back plays count as one time, a tag on the way out is written there instead of at its repeat, and the song simply ending isn't counted as a way out. The type stays between 12px, readable from a piano stand at arm's length, and 16px. It goes on as few sheets of letter paper as it can, then as big as fills them: it tries one column and two, margins from half an inch down to 0.3, and sections whole or carried on into the next column, and takes whichever gives the fewest pages, then the largest type. A song too long for one page at 12px goes over two or more, each page the same size type, sections moving whole to the next page. A section never breaks across a page; it continues into the next column only when that fills the page better. On a phone, each page is laid out just as on a computer, at letter size, drawn at 300 dpi and written into a PDF (`src/pdf.ts`, by hand, no library); a SHARE PDF button then opens the share sheet, to print it as it is, save it or send it, the same size as a computer prints and never cut off. A phone that won't let a drawn page out prints the pages as pictures instead (SVG, fonts written in), fitted inside room any phone's page has, a touch smaller than on a computer (`src/print.ts`).
@@ -79,9 +87,13 @@ src/slides.ts    lyric slides from a song as played: lines fitted, parts split
 src/themes.ts    the slideshow's themes
 src/pptx.ts      a slideshow as a PowerPoint, by hand
 src/zip.ts       a plain zip, for the PowerPoint
+src/remote.ts    the phone remote: the slideshow's room and the phone's page
+src/qr.ts        a QR code as an SVG, by hand
+src/words.ts     words split for their chords made whole, with src/word-list.ts; `pnpm words` remakes the list
 src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
 scripts/icons.ts the app's icon (a chord box, C major's fingers in green) for the tab, bookmarks and home screens, with the manifest, into public/; `pnpm icons`
 api/share.ts     short share links: a Vercel function keeping each share 90 days in Upstash Redis
+remote/worker.ts the remote's go-between: a Cloudflare Worker, a room per slideshow; `pnpm remote` deploys it
 ```
 
 ## Finding the song in a page

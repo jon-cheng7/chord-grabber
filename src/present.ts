@@ -8,9 +8,11 @@ import { parseSheet, type Line } from './parse.ts';
 import { pptx } from './pptx.ts';
 import { asInSet } from './printable.ts';
 import { makeLink, makeSetLink, sendLink } from './share.ts';
-import { TIMES, sectionsOf, songSlides, type ShowSlide } from './slides.ts';
+import { TIMES, sectionsOf, slidesAt, type ShowSlide } from './slides.ts';
 import { lookOf, pref, setLook, setPref, sets, song, songs, type Look, type Saved, type Setlist } from './store.ts';
 import { FONTS, THEMES, faint, fontOf, loadFonts, themeOf } from './themes.ts';
+import { qrSvg } from './qr.ts';
+import { hostRemote, remoteLink, roomCode, type ShowState } from './remote.ts';
 import { toast } from './toast.ts';
 import { buildView } from './view.ts';
 
@@ -66,7 +68,13 @@ export function showOf(set: Setlist): ShowSlide[] {
             const name = own?.title ?? run.from;
             const title = artist ? `${name} · ${artist}` : name;
             const credit = licence && number ? `CCLI Song # ${number} · CCLI Licence # ${licence}` : null;
-            out.push(...songSlides(run.parts).map((ls) => ({ lines: ls, at, title, credit })));
+            out.push(
+                ...slidesAt(run.parts).map(({ lines: ls, part }) => {
+                    const head = part === null ? undefined : run.parts[part]?.find((r) => r.kind === 'section');
+                    const name = head?.kind === 'section' ? head.label.split(' · ')[0]! : part === null ? null : 'Words';
+                    return { lines: ls, at, title, credit, part: name };
+                }),
+            );
         }
     });
     return out;
@@ -156,11 +164,81 @@ function run(from: Source, at: number): void {
     const place = el('span', 'cg-show-place');
     const themePanel = el('div', 'cg-show-panel');
     const formatPanel = el('div', 'cg-show-panel');
-    themePanel.hidden = formatPanel.hidden = true;
+    const remotePanel = el('div', 'cg-show-panel cg-show-remote');
+    const panels = [themePanel, formatPanel, remotePanel];
+    for (const p of panels) p.hidden = true;
+    const shut = (): boolean => panels.every((p) => p.hidden);
     const toggle = (panel: HTMLElement): void => {
         const open = panel.hidden;
-        themePanel.hidden = formatPanel.hidden = true;
+        for (const p of panels) p.hidden = true;
         panel.hidden = !open;
+    };
+
+    // a phone drives the show once it scans the code; the room opens the first time it's asked for
+    let remote: ReturnType<typeof hostRemote> | null = null;
+    const tell = (): void => {
+        if (!remote) return;
+        const songs: ShowState['songs'] = [];
+        let key = '';
+        slides.forEach((s, n) => {
+            if (`${s.at}|${s.title}` !== key) {
+                key = `${s.at}|${s.title}`;
+                songs.push({ title: s.title.split(' · ')[0]!, parts: [] });
+            }
+            if (s.part) songs[songs.length - 1]!.parts.push({ name: s.part, at: n });
+        });
+        remote.send({ kind: 'show', name: set.name, at: i, count: slides.length, black, songs } satisfies ShowState);
+    };
+    const openRemote = (): void => {
+        toggle(remotePanel);
+        if (remote) return;
+        const code = roomCode();
+        const url = remoteLink(code);
+        remote = hostRemote(code, (a) => {
+            if (a.kind === 'phone') {
+                if (a.on !== phone) toast(a.on ? 'Phone connected' : 'Phone disconnected');
+                phone = a.on;
+                showPhone();
+                if (phone) tell();
+            } else if (a.kind === 'next') go(i + 1);
+            else if (a.kind === 'back') go(i - 1);
+            else if (a.kind === 'go') go(a.at);
+            else if (a.kind === 'black') {
+                black = !black;
+                paint();
+            }
+        });
+        const qr = el('div', 'cg-show-qr');
+        qr.innerHTML = qrSvg(url);
+        qr.firstElementChild?.setAttribute('aria-label', `QR code for ${url}`);
+        waiting.replaceChildren(el('p', 'cg-pop-label', 'SCAN TO USE A PHONE AS THE REMOTE'), qr, el('p', 'cg-show-url', url));
+        remotePanel.replaceChildren(waiting, joined);
+        showPhone();
+        tell();
+    };
+    // with a phone in, the panel says so and can let it go; without, the code to scan
+    let phone = false;
+    const waiting = el('div', '');
+    const joined = el('div', 'cg-show-joined');
+    joined.append(el('p', 'cg-show-status', 'Phone connected'), button('DISCONNECT', () => hangUp(), 'cg-btn cg-btn-small'));
+    const remoteBtn = button('REMOTE', () => openRemote(), 'cg-show-btn');
+    const showPhone = (): void => {
+        waiting.hidden = phone;
+        joined.hidden = !phone;
+        remoteBtn.classList.toggle('cg-on', phone);
+        remoteBtn.textContent = phone ? 'REMOTE ●' : 'REMOTE';
+        remoteBtn.setAttribute('aria-label', phone ? 'Remote: phone connected' : 'Remote');
+    };
+    /** ends the room: the phone is told and let go, and the next REMOTE makes a new code */
+    const hangUp = (): void => {
+        if (!remote) return;
+        remote.send({ kind: 'end' });
+        remote.close();
+        remote = null;
+        if (phone) toast('Phone disconnected');
+        phone = false;
+        remotePanel.hidden = true;
+        showPhone();
     };
     const share = (): void => {
         void from
@@ -179,10 +257,11 @@ function run(from: Source, at: number): void {
         button('FORMAT', () => toggle(formatPanel), 'cg-show-btn'),
         button('SHARE', share, 'cg-show-btn'),
         button('EXPORT', exportShow, 'cg-show-btn'),
+        remoteBtn,
         button('×', () => close(), 'cg-show-btn cg-show-x'),
     );
     bar.lastElementChild!.setAttribute('aria-label', 'Leave the slideshow');
-    root.append(stage, bar, themePanel, formatPanel);
+    root.append(stage, bar, themePanel, formatPanel, remotePanel);
 
     const keep = (): void => {
         from.keep(look);
@@ -300,6 +379,7 @@ function run(from: Source, at: number): void {
         credit.textContent = s?.credit ?? '';
         credit.hidden = !s?.credit;
         place.textContent = `${i + 1} / ${slides.length}${s ? ` · ${s.title}` : ''}`;
+        tell();
     }
     const go = (n: number): void => {
         black = false;
@@ -313,7 +393,7 @@ function run(from: Source, at: number): void {
         root.classList.remove('cg-show-idle');
         clearTimeout(idle);
         idle = window.setTimeout(() => {
-            if (themePanel.hidden && formatPanel.hidden) root.classList.add('cg-show-idle');
+            if (shut()) root.classList.add('cg-show-idle');
         }, IDLE_MS);
     };
     root.addEventListener('pointermove', wake);
@@ -321,8 +401,8 @@ function run(from: Source, at: number): void {
         wake();
         const t = e.target as Element;
         if (t.closest('.cg-show-bar, .cg-show-panel')) return;
-        if (!themePanel.hidden || !formatPanel.hidden) {
-            themePanel.hidden = formatPanel.hidden = true;
+        if (!shut()) {
+            for (const p of panels) p.hidden = true;
             return;
         }
         // the left third goes back
@@ -360,6 +440,7 @@ function run(from: Source, at: number): void {
 
     function close(): void {
         removeEventListener('keydown', keys, true);
+        hangUp();
         document.removeEventListener('fullscreenchange', left);
         clearTimeout(idle);
         void lock?.release().catch(() => undefined);

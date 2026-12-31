@@ -1,0 +1,13 @@
+{
+    "$schema": "../node_modules/wrangler/config-schema.json",
+    "name": "charts-remote",
+    "main": "./worker.ts",
+    "compatibility_date": "2026-12-01",
+    "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "Room" }],
+    },
+    // SQLite-backed objects are the ones on the free plan
+    "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+    // Cloudflare makes the DNS record and certificate on deploy
+    "routes": [{ "pattern": "charts-remote.joncheng.ca", "custom_domain": true }],
+}

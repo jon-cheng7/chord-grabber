@@ -3397,3 +3397,171 @@ body:has(.cg-has-stepbar) .cg-shapes {
     opacity: 0.75;
     letter-spacing: 0.04em;
 }
+
+/* the slideshow's remote: its QR in the bar's panel */
+.cg-show-qr svg {
+    display: block;
+    width: 100%;
+    max-width: 16rem;
+    margin: 0.5rem auto;
+    border-radius: 8px;
+}
+
+.cg-show-url {
+    margin: 0;
+    font-family: var(--cg-mono);
+    font-size: 0.75rem;
+    color: var(--cg-muted);
+    text-align: center;
+    word-break: break-all;
+}
+
+/* the phone's remote: parts above, big back and next at the thumb */
+.cg-remote {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100dvh;
+    padding: 1rem var(--cg-pad) max(1rem, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    user-select: none;
+}
+
+.cg-remote-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.cg-remote-name {
+    margin: 0;
+    font-weight: 600;
+}
+
+.cg-remote-place {
+    margin: 0;
+    font-family: var(--cg-mono);
+    color: var(--cg-muted);
+}
+
+.cg-remote-parts {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.cg-remote-song + .cg-remote-song {
+    margin-top: 0.75rem;
+}
+
+.cg-remote-title {
+    margin: 0 0 0.35rem;
+    font-size: 0.8rem;
+    color: var(--cg-muted);
+}
+
+.cg-remote-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.cg-remote-part,
+.cg-remote-black {
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--cg-line);
+    border-radius: 10px;
+    background: var(--cg-panel);
+    color: var(--cg-fg);
+    font: 600 1rem var(--cg-sans);
+    text-align: left;
+    touch-action: manipulation;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.cg-remote-part.cg-on {
+    border-color: var(--cg-accent);
+    color: var(--cg-accent);
+}
+
+.cg-remote-black {
+    align-self: stretch;
+    text-align: center;
+    letter-spacing: 0.06em;
+}
+
+.cg-remote-black.cg-on {
+    border-color: var(--cg-fg);
+    background: var(--cg-fg);
+    color: var(--cg-bg);
+}
+
+.cg-remote-pads {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 0.75rem;
+    height: 38dvh;
+}
+
+.cg-remote-pad {
+    border: 1px solid var(--cg-line);
+    border-radius: 16px;
+    background: var(--cg-panel);
+    color: var(--cg-fg);
+    font-size: 3rem;
+    touch-action: manipulation;
+}
+
+.cg-remote-pad:active,
+.cg-remote-part:active,
+.cg-remote-black:active {
+    background: var(--cg-line);
+}
+
+/* a press, flashed and gone */
+.cg-remote-hit {
+    animation: cg-remote-hit 0.3s ease-out;
+}
+
+@keyframes cg-remote-hit {
+    from {
+        transform: scale(0.96);
+        filter: brightness(1.6);
+    }
+}
+
+.cg-remote-next {
+    border-color: var(--cg-accent);
+    color: var(--cg-accent);
+}
+
+/* the remote's panel once a phone is in */
+.cg-show-joined {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.cg-show-status {
+    margin: 0;
+    font-weight: 600;
+    color: var(--cg-accent);
+}
+
+.cg-show-btn.cg-on {
+    color: var(--cg-accent);
+}
+
+/* the phone once the show is over, or another phone has it */
+.cg-remote-over {
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.cg-remote-why {
+    margin: 0 0 1rem;
+    font-size: 1.1rem;
+}

@@ -45,6 +45,46 @@ export function lyric(line: Line): Lyric | null {
     return words.length ? words : null;
 }
 
+const DASH = /^[-–]$/;
+const cut1 = (t: string, end: boolean): string => (end ? t.replace(/[-–]$/, '') : t.replace(/^[-–]/, ''));
+
+/** the song's whole words, not the halves of one split for its chords, to tell "fore ver" from two words */
+function wordsOf(lines: readonly Lyric[]): Set<string> {
+    const out = new Set<string>();
+    for (const l of lines)
+        l.forEach((w, i) => {
+            const split = /^[-–]|[-–]$/.test(w.text) || DASH.test(l[i + 1]?.text ?? '') || DASH.test(l[i - 1]?.text ?? '');
+            if (!split) out.add(bare(w));
+        });
+    return out;
+}
+
+/**
+ * a word split for its chords made whole: "Ho - ly", "Ho- ly", and "fore ver" with a chord on "ver" when the
+ * song has "forever" whole somewhere. A hyphen joins when a chord lands on the second half or the song knows the
+ * word; a lone dash between whole words stays
+ */
+export function mend(l: Lyric, known: ReadonlySet<string>): Lyric {
+    const out: Word[] = [];
+    const knows = (a: string, b: string): boolean => known.has(bare({ text: a + b, chord: false }));
+    for (let i = 0; i < l.length; i++) {
+        const w = l[i]!;
+        const prev = out[out.length - 1];
+        const next = l[i + 1];
+        if (prev && next && DASH.test(w.text) && (next.chord || knows(prev.text, next.text))) {
+            prev.text += next.text;
+            i++;
+        } else if (prev && /[-–]$/.test(prev.text) && !DASH.test(prev.text) && (w.chord || knows(cut1(prev.text, true), w.text))) {
+            prev.text = cut1(prev.text, true) + w.text;
+        } else if (prev && /^[-–]./.test(w.text) && (w.chord || knows(prev.text, cut1(w.text, false)))) {
+            prev.text += cut1(w.text, false);
+        } else if (prev && w.chord && !/[^\w']$/.test(prev.text) && knows(prev.text, w.text)) {
+            prev.text += w.text;
+        } else out.push({ ...w });
+    }
+    return out;
+}
+
 /** where to break a long line: after punctuation, before a little word or a chord, halves near even */
 function cut(l: Lyric): [Lyric, Lyric] | null {
     let best: { at: number; score: number } | null = null;
@@ -112,11 +152,26 @@ export const TIMES = /^\(x\d+\)$/;
  * a song's slides from its sections as played, each a list of lines; a part with no words has none. A tag (one line, or a repeat of the end of the part before) joins the slide before when there's room
  */
 export function songSlides(sections: readonly (readonly Line[])[]): string[][] {
+    return slidesAt(sections).map((s) => s.lines);
+}
+
+/** the same, each slide with the section it opens, by its place in sections; null when it carries one on */
+export function slidesAt(sections: readonly (readonly Line[])[]): { lines: string[]; part: number | null }[] {
     const slides: string[][] = [];
+    const starts: (number | null)[] = [];
+    const add = (part: number | null, ...more: string[][]): void => {
+        more.forEach((s, i) => {
+            slides.push(s);
+            starts.push(i ? null : part);
+        });
+    };
     let before: string[] = [];
     let lead: string[] | null = null;
-    for (const rows of sections) {
-        const sung = rows.flatMap((r) => { const l = lyric(r); return l ? [l] : []; });
+    let leadAt = 0;
+    const all = sections.map((rows) => rows.flatMap((r) => { const l = lyric(r); return l ? [l] : []; }));
+    const known = wordsOf(all.flat());
+    for (const [at] of sections.entries()) {
+        const sung = (all[at] ?? []).map((l) => mend(l, known));
         const lines = shape(sung);
         // a part with no words has no slide: the words before stay up
         if (!lines.length) {
@@ -126,10 +181,10 @@ export function songSlides(sections: readonly (readonly Line[])[]): string[][] {
         // a part that's one line over and over is that line once, and how many times
         const said = sung.map((l) => plain(l.map((w) => w.text).join(' ')));
         if (said.length > 1 && said.every((l) => l === said[0])) {
-            if (lead) slides.push(lead);
+            if (lead) add(leadAt, lead);
             lead = null;
             const once = shape([sung[0]!]);
-            slides.push([...once, `(x${sung.length})`]);
+            add(at, [...once, `(x${sung.length})`]);
             before = once;
             continue;
         }
@@ -137,20 +192,24 @@ export function songSlides(sections: readonly (readonly Line[])[]): string[][] {
         const echo = lines.length <= 2 && before.length > 0 && lines.every((l) => before.some((b) => plain(b).endsWith(plain(l))));
         const tag = lines.length === 1 || echo;
         if (tag && last?.length && last.length + lines.length <= MAX_LINES) last.push(...lines);
-        else if (tag && !slides.some((s) => s.length)) lead = [...(lead ?? []), ...lines];
-        else {
+        else if (tag && !slides.some((s) => s.length)) {
+            if (!lead) leadAt = at;
+            lead = [...(lead ?? []), ...lines];
+        } else {
             const parts = spread(lines);
             // a line or two opening the song goes on its first slide
             const first = parts[0]!;
-            if (lead && first.length + lead.length <= MAX_LINES) parts[0] = [...lead, ...first];
-            else if (lead) parts.unshift(lead);
+            if (lead && first.length + lead.length <= MAX_LINES) add(leadAt, [...lead, ...first], ...parts.slice(1));
+            else {
+                if (lead) add(leadAt, lead);
+                add(at, ...parts);
+            }
             lead = null;
-            slides.push(...parts);
         }
         before = lines;
     }
-    if (lead) slides.push(lead);
-    return slides;
+    if (lead) add(leadAt, lead);
+    return slides.map((lines, i) => ({ lines, part: starts[i] ?? null }));
 }
 
 /** a view's rows, section by section as played; key changes aside */
@@ -176,4 +235,6 @@ export interface ShowSlide {
     title: string;
     /** the CCLI line, when there's a licence and the song's number */
     credit: string | null;
+    /** the part this slide opens, by name; null when it carries one on */
+    part: string | null;
 }

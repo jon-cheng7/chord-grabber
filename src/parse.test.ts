@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isChord } from './music/chord.ts';
+import { useWords } from './words.ts';
 import { parseSheet, type Line } from './parse.ts';
 
 const flat = (line: Line | undefined) =>
@@ -86,4 +87,14 @@ test('guitar tab stays as a block', () => {
     const lines = parseSheet('e|---0---|\nB|---1---|\nG|---0---|');
     assert.equal(lines.length, 1);
     assert.equal(lines[0]?.kind, 'tab');
+});
+
+test('a word split for its chords is whole; two real words stay apart', () => {
+    useWords('worship forever again gain for ever a the lord we you');
+    const sheet = parseSheet(['     C', 'We w orship you', '         G', 'Lord a gain, for ever'].join('\n'));
+    const said = sheet.flatMap((l) => (l.kind === 'lyric' ? [l.units.map((u) => u.map((p) => p.text).join('')).join('')] : []));
+    assert.deepEqual(said, ['We worship you', 'Lord a gain, for ever']);
+    const first = sheet[0];
+    const worship = first?.kind === 'lyric' ? first.units[1]! : [];
+    assert.deepEqual(worship.map((p) => p.chord), [null, 'C']);
 });
