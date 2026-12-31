@@ -228,7 +228,7 @@ function nameField(
     input.maxLength = 40;
     input.enterKeyHint = 'done';
     const go = button(
-        'SAVE',
+        'Save',
         () => {
             const name = input.value.trim();
             if (name) keep(name);
@@ -395,7 +395,7 @@ export function library(fresh?: Set<string>): HTMLElement {
             if (then) then(c);
             else openSet(c.id, true);
         });
-        go.textContent = 'CREATE';
+        go.textContent = 'Create';
         box.list.append(el('p', 'cg-pop-label', 'NAME'), input);
         box.foot.append(go);
         input.focus();
@@ -434,7 +434,7 @@ export function library(fresh?: Set<string>): HTMLElement {
         };
         fill();
         const drop = button(
-            'REMOVE',
+            'Remove',
             () => {
                 box.close();
                 // its places in every set, to put back on undo
@@ -448,7 +448,7 @@ export function library(fresh?: Set<string>): HTMLElement {
                     remove(id);
                     draw();
                     toast(`Removed ${s.title}`, {
-                        label: 'UNDO',
+                        label: 'Undo',
                         run: () => {
                             restore(s);
                             for (const c of kept) restoreSet(c);
@@ -462,7 +462,7 @@ export function library(fresh?: Set<string>): HTMLElement {
             'cg-btn cg-btn-quiet',
         );
         const out = button(
-            'EXPORT',
+            'Export',
             () => void exportSong(id),
             'cg-btn cg-btn-primary',
         );
@@ -534,7 +534,7 @@ export function library(fresh?: Set<string>): HTMLElement {
             () => {
                 if (!sure) {
                     trash.className = 'cg-btn cg-btn-small cg-set-trash';
-                    trash.textContent = 'DELETE?';
+                    trash.textContent = 'Delete?';
                     sure = window.setTimeout(calm, 3000);
                     return;
                 }
@@ -626,7 +626,7 @@ export function library(fresh?: Set<string>): HTMLElement {
                     draw();
                     fill(true);
                     toast(`Took ${x.s.title} out`, {
-                        label: 'UNDO',
+                        label: 'Undo',
                         run: () => {
                             setEntries(id, entries);
                             draw();
@@ -698,7 +698,7 @@ export function library(fresh?: Set<string>): HTMLElement {
                     draw();
                     if (!was) return;
                     toast(`Deleted ${was.name}`, {
-                        label: 'UNDO',
+                        label: 'Undo',
                         run: () => {
                             restoreSet(was);
                             draw(new Set([id]));

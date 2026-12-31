@@ -141,7 +141,7 @@ export function openEditor(o: {
         return n.title !== o.song.title || n.artist !== o.song.artist || n.text !== o.song.text;
     };
     const save = button(
-        'SAVE',
+        'Save',
         () => {
             o.save(now());
             close();
@@ -156,7 +156,7 @@ export function openEditor(o: {
 
     const head = el('div', 'cg-editor-head');
     head.append(
-        button('CANCEL', close),
+        button('Cancel', close),
         el('p', 'cg-chooser-title', 'Edit song'),
         save,
     );

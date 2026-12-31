@@ -103,7 +103,7 @@ export function openChooser(o: ChooserOptions): void {
     box.append(head);
 
     let then: FollowUp | null = null;
-    const done = button('DONE', () => {
+    const done = button('Done', () => {
         if (picked && picked !== o.current) {
             if (then) then.apply();
             else o.choose(picked);
@@ -221,14 +221,14 @@ export function openChooser(o: ChooserOptions): void {
     const foot = el('div', 'cg-chooser-foot');
     if (o.revert)
         foot.append(
-            button('ORIGINAL', () => {
+            button('Original', () => {
                 o.revert?.();
                 closeChooser();
             }),
         );
     if (o.remove)
         foot.append(
-            button('REMOVE', () => {
+            button('Remove', () => {
                 o.remove?.();
                 closeChooser();
             }),

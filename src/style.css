@@ -3379,10 +3379,6 @@ body:has(.cg-has-stepbar) .cg-shapes {
     color: var(--cg-accent);
 }
 
-.cg-show-licence {
-    width: 100%;
-}
-
 /* a mashup's name, as its songs' titles make it */
 .cg-edit-mashname {
     margin: 0 0 0.5rem;
@@ -3606,4 +3602,223 @@ body:has(.cg-has-stepbar) .cg-shapes {
     .cg-shelf-on {
         right: -0.5rem;
     }
+}
+
+/* play and its chooser, one control in two parts */
+.cg-play-group {
+    display: inline-flex;
+}
+
+.cg-play-group .cg-play-main:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.cg-play-more {
+    min-width: 1.9rem;
+    margin-left: -1px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    color: var(--cg-muted);
+}
+
+.cg-play-more[hidden] {
+    display: none;
+}
+
+.cg-view-btn {
+    font: 600 0.95rem var(--cg-sans);
+    letter-spacing: 0;
+}
+
+/* the artist, then what's changed how the sheet reads, on one line */
+.cg-byline {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.cg-byline .cg-artist {
+    min-width: 0;
+}
+
+.cg-modes {
+    display: flex;
+    flex: none;
+    gap: 0.3rem;
+}
+
+.cg-modes[hidden] {
+    display: none;
+}
+
+.cg-mode {
+    position: relative;
+    padding: 0 0.45rem;
+    line-height: 0.9rem;
+    border: 1px solid var(--cg-line);
+    border-radius: 999px;
+    background: none;
+    color: var(--cg-accent);
+    font: 500 0.68rem var(--cg-sans);
+    cursor: pointer;
+}
+
+/* a bigger place to tap than it looks */
+.cg-mode::after {
+    content: '';
+    position: absolute;
+    inset: -0.6rem -0.2rem;
+}
+
+/* the slideshow's bar as symbols, each square */
+.cg-show-icon {
+    display: inline-grid;
+    place-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+    font: 600 0.95rem var(--cg-sans);
+    letter-spacing: 0;
+}
+
+/* a phone in: the remote's symbol with a dot */
+.cg-show-icon.cg-on {
+    position: relative;
+}
+
+.cg-show-icon.cg-on::after {
+    content: '';
+    position: absolute;
+    top: 0.45rem;
+    right: 0.45rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--cg-accent);
+}
+
+/* back and next at the sides, gone with the bar */
+.cg-show-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    width: 3rem;
+    height: 3rem;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    transition: opacity 0.3s;
+}
+
+.cg-show-nav-back {
+    left: 1rem;
+}
+
+.cg-show-nav-next {
+    right: 1rem;
+}
+
+.cg-show-idle .cg-show-nav {
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* the first time: how to get around */
+.cg-show-hint {
+    position: absolute;
+    bottom: 1.25rem;
+    left: 50%;
+    z-index: 2;
+    margin: 0;
+    padding: 0.5rem 0.9rem;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    font: 500 0.85rem var(--cg-sans);
+    white-space: nowrap;
+    transition: opacity 0.6s;
+    pointer-events: none;
+}
+
+.cg-show-hint-gone {
+    opacity: 0;
+}
+
+.cg-show-note {
+    margin: 0.75rem 0 0;
+    color: var(--cg-muted);
+    font-size: 0.8rem;
+}
+
+.cg-show:focus {
+    outline: none;
+}
+
+/* buttons say what they do in plain sentence case, in the app's sans */
+.cg-btn {
+    font: 600 0.9rem var(--cg-sans);
+    letter-spacing: 0;
+}
+
+.cg-btn-small {
+    position: relative;
+    font-size: 0.8rem;
+}
+
+/* a small button's place to tap reaches 44px, more than it looks */
+.cg-btn-small::after {
+    content: '';
+    position: absolute;
+    inset: -0.25rem 0;
+}
+
+/* home: a message's next steps, settings at the foot */
+.cg-notice-next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+}
+
+.cg-notice p {
+    margin: 0;
+}
+
+.cg-sample {
+    align-self: flex-start;
+    margin: 0 0 1rem;
+}
+
+.cg-settings {
+    display: grid;
+    gap: 0.4rem;
+    margin: 2rem 0 1rem;
+}
+
+.cg-settings-name {
+    font-size: 0.85rem;
+    color: var(--cg-muted);
+}
+
+/* a setup recording, as wide as its card */
+.cg-watch-video {
+    display: block;
+    width: 100%;
+    margin-top: 0.6rem;
+    border: 1px solid var(--cg-line);
+    border-radius: 8px;
+    background: #000;
+}
+
+.cg-watch {
+    margin: 0.9rem 0;
+}
+
+.cg-watch-btn {
+    border-color: var(--cg-accent);
+    color: var(--cg-fg);
 }

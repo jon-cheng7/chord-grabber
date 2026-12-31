@@ -142,7 +142,7 @@ export function renderRemote(app: HTMLElement, code: string): void {
         b.classList.add('cg-remote-hit');
     });
     const black = button(
-        'BLACKOUT',
+        'Blackout',
         () => {
             if (state) {
                 state = { ...state, black: !state.black };
@@ -198,7 +198,7 @@ export function renderRemote(app: HTMLElement, code: string): void {
     const over = (why: string): void => {
         link.close();
         const end = el('div', 'cg-remote cg-remote-over');
-        const home = el('a', 'cg-btn cg-btn-primary', 'OPEN CHARTS');
+        const home = el('a', 'cg-btn cg-btn-primary', 'Open Charts');
         home.href = `${location.origin}${location.pathname}`;
         end.append(el('p', 'cg-remote-why', why), home);
         app.replaceChildren(end);

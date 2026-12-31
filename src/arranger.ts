@@ -116,7 +116,7 @@ export function openArranger(o: ArrangerOptions): void {
         );
         for (const m of mashed.songs) {
             const out = button(
-                'REMOVE',
+                'Remove',
                 () => {
                     closeArranger();
                     o.unmash?.(m.title);
@@ -271,7 +271,7 @@ export function openArranger(o: ArrangerOptions): void {
         },
         'cg-btn cg-btn-small',
     );
-    const mashBtn = button('MASHUP', () => openMash(), 'cg-btn cg-btn-small');
+    const mashBtn = button('Mashup', () => openMash(), 'cg-btn cg-btn-small');
     mashBtn.title = 'Bring in sections from another song';
     const tools = el('div', 'cg-arrange-tools');
     tools.append(change, ...(o.songs.length ? [mashBtn] : []));
@@ -421,7 +421,7 @@ export function openArranger(o: ArrangerOptions): void {
     ];
 
     const foot = el('div', 'cg-chooser-foot');
-    const reset = button('ORIGINAL', () => {
+    const reset = button('Original', () => {
         flip(list, () => {
             list.replaceChildren();
             for (const id of o.original) add(id, false);
@@ -429,7 +429,7 @@ export function openArranger(o: ArrangerOptions): void {
         sync();
     });
     const done = button(
-        'DONE',
+        'Done',
         () => {
             o.done(order());
             closeArranger();

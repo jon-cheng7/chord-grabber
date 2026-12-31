@@ -191,7 +191,7 @@ function offer(made: Blob, title: string): void {
     const go = document.createElement('button');
     go.type = 'button';
     go.className = 'cg-btn cg-btn-primary';
-    go.textContent = 'SHARE PDF';
+    go.textContent = 'Share PDF';
     go.addEventListener('click', () => {
         close();
         if (navigator.canShare?.({ files: [file] })) {

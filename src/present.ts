@@ -16,7 +16,8 @@ import { hostRemote, remoteLink, roomCode, type ShowState } from './remote.ts';
 import { toast } from './toast.ts';
 import { buildView } from './view.ts';
 
-const LICENCE = 'cg-licence';
+/** the church's CCLI licence number, set in Settings on the home page */
+export const LICENCE = 'cg-licence';
 const LAST_LOOK = 'cg-look';
 // where songs on their own kept theirs, before every slideshow took the last look
 const SONG_LOOK = 'cg-song-look';
@@ -84,6 +85,26 @@ export function showOf(set: Setlist): ShowSlide[] {
     });
     return out;
 }
+
+const HINTED = 'cg-show-hinted';
+
+/** a bar button drawn as a symbol, named for a screen reader and on hover */
+const icon = (svg: string, name: string, onClick: () => void): HTMLButtonElement => {
+    const b = button('', onClick, 'cg-show-btn cg-show-icon');
+    b.innerHTML = svg;
+    b.setAttribute('aria-label', name);
+    b.title = name;
+    return b;
+};
+const stroke = (d: string): string =>
+    `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const THEME_ICON = stroke('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>');
+const SHARE_ICON = stroke('<path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>');
+const EXPORT_ICON = stroke('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/>');
+const PHONE_ICON = stroke('<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>');
+const CLOSE_ICON = stroke('<path d="M6 6l12 12M18 6L6 18"/>');
+const BACK_ICON = stroke('<path d="M15 5l-7 7 7 7"/>');
+const NEXT_ICON = stroke('<path d="M9 5l7 7-7 7"/>');
 
 // format symbols: an A at each size; four lines ragged as aligned; the slide with its title line where it sits
 const SIZE_A = (rem: number): string => `<span class="cg-show-a" style="font-size:${rem}rem">A</span>`;
@@ -216,7 +237,7 @@ function run(from: Source, at: number): void {
         const qr = el('div', 'cg-show-qr');
         qr.innerHTML = qrSvg(url);
         qr.firstElementChild?.setAttribute('aria-label', `QR code for ${url}`);
-        waiting.replaceChildren(el('p', 'cg-pop-label', 'SCAN TO USE A PHONE AS THE REMOTE'), qr, el('p', 'cg-show-url', url));
+        waiting.replaceChildren(el('p', 'cg-pop-label', 'SCAN WITH A PHONE TO USE IT AS THE REMOTE'), qr, el('p', 'cg-show-url', url));
         remotePanel.replaceChildren(waiting, joined);
         showPhone();
         tell();
@@ -225,14 +246,14 @@ function run(from: Source, at: number): void {
     let phone = false;
     const waiting = el('div', '');
     const joined = el('div', 'cg-show-joined');
-    joined.append(el('p', 'cg-show-status', 'Phone connected'), button('DISCONNECT', () => hangUp(), 'cg-btn cg-btn-small'));
-    const remoteBtn = button('REMOTE', () => openRemote(), 'cg-show-btn');
+    joined.append(el('p', 'cg-show-status', 'Phone connected'), button('Disconnect', () => hangUp(), 'cg-btn cg-btn-small'));
+    const remoteBtn = icon(PHONE_ICON, 'Phone remote', () => openRemote());
     const showPhone = (): void => {
         waiting.hidden = phone;
         joined.hidden = !phone;
         remoteBtn.classList.toggle('cg-on', phone);
-        remoteBtn.textContent = phone ? 'REMOTE ●' : 'REMOTE';
-        remoteBtn.setAttribute('aria-label', phone ? 'Remote: phone connected' : 'Remote');
+        remoteBtn.setAttribute('aria-label', phone ? 'Phone remote: connected' : 'Phone remote');
+        remoteBtn.title = phone ? 'Phone remote: connected' : 'Phone remote';
     };
     /** ends the room: the phone is told and let go, and the next REMOTE makes a new code */
     const hangUp = (): void => {
@@ -258,15 +279,19 @@ function run(from: Source, at: number): void {
     const bar = el('div', 'cg-show-bar');
     bar.append(
         place,
-        button('THEME', () => toggle(themePanel), 'cg-show-btn'),
-        button('FORMAT', () => toggle(formatPanel), 'cg-show-btn'),
-        button('SHARE', share, 'cg-show-btn'),
-        button('EXPORT', exportShow, 'cg-show-btn'),
+        icon(THEME_ICON, 'Theme', () => toggle(themePanel)),
+        icon('Aa', 'Format', () => toggle(formatPanel)),
+        icon(SHARE_ICON, 'Share a link', share),
+        icon(EXPORT_ICON, 'Export to PowerPoint', exportShow),
         remoteBtn,
-        button('×', () => close(), 'cg-show-btn cg-show-x'),
+        icon(CLOSE_ICON, 'Leave the slideshow', () => close()),
     );
-    bar.lastElementChild!.setAttribute('aria-label', 'Leave the slideshow');
-    root.append(stage, bar, themePanel, formatPanel, remotePanel);
+    // back and next, in sight while the bar is
+    const backNav = icon(BACK_ICON, 'Back', () => go(i - 1));
+    const nextNav = icon(NEXT_ICON, 'Next', () => go(i + 1));
+    backNav.classList.add('cg-show-nav', 'cg-show-nav-back');
+    nextNav.classList.add('cg-show-nav', 'cg-show-nav-next');
+    root.append(stage, backNav, nextNav, bar, themePanel, formatPanel, remotePanel);
 
     // a choice is kept with the set, and is where the next slideshow starts
     const keep = (): void => {
@@ -318,19 +343,9 @@ function run(from: Source, at: number): void {
         themePanel.replaceChildren(el('p', 'cg-pop-label', 'THEME'), grid);
     };
 
-    const licence = el('input', 'cg-typed-input cg-show-licence');
-    licence.value = pref<string>(LICENCE, '');
-    licence.placeholder = 'Your church’s licence number';
-    licence.inputMode = 'numeric';
-    licence.autocomplete = 'off';
-    licence.setAttribute('aria-label', 'CCLI licence number');
-    licence.addEventListener('change', () => {
-        setPref(LICENCE, licence.value.trim());
-        const was = slides[i];
-        slides = showOf(set);
-        i = Math.min(was ? slides.findIndex((s) => s.at === was.at) : 0, slides.length - 1);
-        paint();
-    });
+    // the licence number is set once, on the home page; here only a pointer while it's missing
+    const noLicence = el('p', 'cg-show-note', 'CCLI lines need your church’s licence number: Settings, at the foot of the home page.');
+    noLicence.hidden = !!pref<string>(LICENCE, '').trim();
     formatPanel.append(
         choices<string>(
             'FONT',
@@ -363,8 +378,7 @@ function run(from: Source, at: number): void {
                 keep();
             },
         ),
-        el('p', 'cg-pop-label', 'CCLI LICENCE #'),
-        licence,
+        noLicence,
     );
     fillThemes();
 
@@ -407,7 +421,7 @@ function run(from: Source, at: number): void {
     root.addEventListener('click', (e) => {
         wake();
         const t = e.target as Element;
-        if (t.closest('.cg-show-bar, .cg-show-panel')) return;
+        if (t.closest('.cg-show-bar, .cg-show-panel, .cg-show-nav')) return;
         if (!shut()) {
             for (const p of panels) p.hidden = true;
             return;
@@ -423,6 +437,18 @@ function run(from: Source, at: number): void {
             if (e.key === 'Escape') (e.target as HTMLElement).blur();
             return;
         }
+        // focus stays in the slideshow: Tab goes round its own buttons
+        if (e.key === 'Tab') {
+            const all = [...root.querySelectorAll<HTMLElement>('button, input, a[href]')].filter((n) => n.offsetParent !== null);
+            const at = all.indexOf(document.activeElement as HTMLElement);
+            const next = all[(at + (e.shiftKey ? -1 : 1) + all.length) % all.length];
+            next?.focus();
+            wake();
+            e.preventDefault();
+            return;
+        }
+        // a focused button answers its own Enter and space
+        if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest('button')) return;
         if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) go(i + 1);
         else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) go(i - 1);
         else if (e.key === 'Home') go(0);
@@ -447,6 +473,8 @@ function run(from: Source, at: number): void {
 
     function close(): void {
         removeEventListener('keydown', keys, true);
+        clearTimeout(hintTimer);
+        was?.focus();
         hangUp();
         document.removeEventListener('fullscreenchange', left);
         clearTimeout(idle);
@@ -458,8 +486,26 @@ function run(from: Source, at: number): void {
     }
     closeNow = close;
 
+    // the first time: how to get around, then it goes
+    let hintTimer = 0;
+    if (!pref<boolean>(HINTED, false)) {
+        setPref(HINTED, true);
+        const fine = matchMedia('(pointer: fine)').matches;
+        const hint = el(
+            'p',
+            'cg-show-hint',
+            fine ? 'Click or → for next, ← for back · B blacks out · Esc leaves' : 'Tap the right for next, the left for back',
+        );
+        root.append(hint);
+        hintTimer = window.setTimeout(() => hint.classList.add('cg-show-hint-gone'), 5000);
+    }
+
+    // focus moves into the slideshow, and back where it was after
+    const was = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    root.tabIndex = -1;
     document.documentElement.classList.add('cg-show-open');
     document.body.append(root);
+    root.focus();
     paint();
     wake();
 }

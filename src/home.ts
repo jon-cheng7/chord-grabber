@@ -5,12 +5,15 @@ import { parseSheet } from './parse.ts';
 import { renderSheet } from './render.ts';
 import { MAC, bookmarkletHref, browser, type Browser } from './bookmarklet.ts';
 import { library } from './library.ts';
-import { connected } from './store.ts';
+import { LICENCE } from './present.ts';
+import { connected, pref, setPref, sets, songs } from './store.ts';
 
 export interface HomeActions {
     /** blocked: no clipboard access here, e.g. plain http */
     pasteClipboard(): Promise<'loaded' | 'empty' | 'blocked'>;
     showText(text: string): boolean;
+    /** a song to try before setting anything up */
+    sample(): void;
 }
 
 /** iCloud link to the iPhone Shortcut */
@@ -81,7 +84,7 @@ function steps(items: [string, string][], from = 1): HTMLElement {
 const HOW: [string, string][] = [
     ['Find the song in Safari', ''],
     ['Share it to Charts', 'Share button → Charts in the list.'],
-    ['Tap LOAD SONG here', 'iOS asks once more: tap Paste.'],
+    ['Tap Load song here', 'iOS asks once more: tap Paste.'],
 ];
 
 function setup(): HTMLElement {
@@ -95,11 +98,12 @@ function setup(): HTMLElement {
             'Songs reach this page through a Shortcut in Safari’s share button. Without it there’s no way in except pasting by hand.',
         ),
     );
+    card.append(IPHONE_GUIDE());
     if (SHORTCUT_URL) {
         const add = el(
             'a',
             'cg-btn cg-btn-primary cg-btn-wide',
-            'ADD SHORTCUT',
+            'Add Shortcut',
         );
         add.href = SHORTCUT_URL;
         card.append(add);
@@ -127,7 +131,7 @@ function ready(): HTMLElement {
         el('span', 'cg-dot'),
         el('span', 'cg-label', 'SHORTCUT CONNECTED'),
     );
-    card.append(head);
+    card.append(head, IPHONE_GUIDE());
     card.append(steps(HOW));
     if (SHORTCUT_URL) {
         const again = el('details', 'cg-fallback');
@@ -135,7 +139,7 @@ function ready(): HTMLElement {
         const add = el(
             'a',
             'cg-btn cg-btn-primary cg-btn-wide',
-            'ADD SHORTCUT',
+            'Add Shortcut',
         );
         add.href = SHORTCUT_URL;
         again.append(
@@ -153,7 +157,7 @@ function ready(): HTMLElement {
 
 /** the code copied, for a bookmark made by hand */
 function copyCode(primary = false): HTMLButtonElement {
-    const copy = button('COPY CODE', () => {
+    const copy = button('Copy code', () => {
         const code = bookmarkletHref();
         // the clipboard API is only on https and localhost; a selected box copies anywhere
         const old = (): boolean => {
@@ -169,7 +173,7 @@ function copyCode(primary = false): HTMLButtonElement {
             return done;
         };
         const said = (done: boolean): void => {
-            copy.textContent = done ? 'COPIED' : 'COPY FAILED';
+            copy.textContent = done ? 'Copied' : 'Copy failed';
         };
         if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(code).then(() => said(true), () => said(old()));
         else said(old());
@@ -178,7 +182,7 @@ function copyCode(primary = false): HTMLButtonElement {
     return copy;
 }
 
-/** Chrome's own install offer, kept for the INSTALL button; null until Chrome makes it, or once used */
+/** Chrome's own install offer, kept for the Install button; null until Chrome makes it, or once used */
 let offer: (Event & { prompt: () => Promise<void> }) | null = null;
 addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -205,13 +209,13 @@ function android(): HTMLElement {
                 'Installed, Charts is in your phone’s Share menu. Share a chord page to it and the song opens here.',
             ),
         );
-        const install = button('INSTALL', () => {
+        const install = button('Install', () => {
             void offer?.prompt();
             offer = null;
             install.hidden = true;
         }, 'cg-btn cg-btn-primary cg-install');
         install.hidden = !offer;
-        card.append(steps([['Install it', 'Tap INSTALL, or in Chrome: ⋮ → Add to Home screen → Install.']]), install);
+        card.append(steps([['Install it', 'Tap Install, or in Chrome: ⋮ → Add to Home screen → Install.']]), install);
         card.append(el('h3', 'cg-label', 'THEN, EVERY TIME'));
     }
     card.append(
@@ -279,7 +283,7 @@ function computer(): HTMLElement {
             el('span', 'cg-dot'),
             el('span', 'cg-label', 'BOOKMARK CONNECTED'),
         );
-        card.append(head);
+        card.append(head, DESKTOP_GUIDE());
     } else {
         card.append(el('span', 'cg-badge', 'REQUIRED · ONE-TIME SETUP'));
         card.append(el('h2', 'cg-card-title', 'Add the bookmark'));
@@ -290,6 +294,7 @@ function computer(): HTMLElement {
                 'Songs reach this page through a bookmark you click on the chord site. It reads the song from that page and opens it here.',
             ),
         );
+        card.append(DESKTOP_GUIDE());
         card.append(...install(b));
         card.append(el('h3', 'cg-label', 'THEN, EVERY TIME'));
     }
@@ -299,7 +304,7 @@ function computer(): HTMLElement {
             [`Click Charts in your ${BAR[b]}`, BLOCKED[b] ?? ''],
             [
                 'It opens here in a new tab',
-                'If it asks, click LOAD SONG and allow paste.',
+                'If it asks, click Load song and allow paste.',
             ],
         ]),
     );
@@ -317,6 +322,34 @@ function computer(): HTMLElement {
         card.append(again);
     }
     return card;
+}
+
+const IPHONE_GUIDE = (): HTMLElement => watch('/tutorials/iphone.mp4', '/tutorials/iphone.jpg', 'A chord page shared from Safari to the Shortcut, then the song loaded in Charts');
+const DESKTOP_GUIDE = (): HTMLElement => watch('/tutorials/desktop.mp4', '/tutorials/desktop.jpg', 'The bookmark dragged to the bar, then a song brought in from a chord page');
+
+/** a button that shows a short recording of the setup under it; the video's fetched only once it's played */
+function watch(src: string, poster: string, what: string): HTMLElement {
+    const box = el('div', 'cg-watch');
+    const video = el('video', 'cg-watch-video');
+    video.src = src;
+    video.poster = poster;
+    video.controls = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'none';
+    video.hidden = true;
+    video.setAttribute('aria-label', what);
+    const label = (): string => (video.hidden ? '▶  Watch the guide' : 'Hide the guide');
+    const go = button(label(), () => {
+        video.hidden = !video.hidden;
+        if (video.hidden) video.pause();
+        else void video.play().catch(() => undefined);
+        go.textContent = label();
+        go.setAttribute('aria-expanded', String(!video.hidden));
+    }, 'cg-btn cg-btn-wide cg-watch-btn');
+    go.setAttribute('aria-expanded', 'false');
+    box.append(go, video);
+    return box;
 }
 
 /** can't drag: copy the code into a hand-made bookmark */
@@ -339,7 +372,7 @@ function copyFallback(): HTMLElement {
     return box;
 }
 
-function paste(actions: HomeActions, open: boolean): HTMLElement {
+function paste(actions: HomeActions, open: boolean): HTMLDetailsElement {
     const box = el('details', 'cg-card cg-paste');
     box.open = open;
     box.append(el('summary', 'cg-paste-summary', 'Paste a sheet by hand'));
@@ -349,12 +382,12 @@ function paste(actions: HomeActions, open: boolean): HTMLElement {
     area.spellcheck = false;
     area.autocapitalize = 'off';
     const row = el('div', 'cg-paste-actions');
-    const clip = button('CLIPBOARD', () => {
+    const clip = button('Clipboard', () => {
         void actions.pasteClipboard().then((got) => {
             if (got !== 'loaded') area.focus();
         });
     });
-    const show = button('SHOW', () => {
+    const show = button('Show', () => {
         if (!actions.showText(area.value)) area.focus();
     });
     show.classList.add('cg-btn-primary');
@@ -363,26 +396,82 @@ function paste(actions: HomeActions, open: boolean): HTMLElement {
     return box;
 }
 
-/** bookmarklet handoff in progress */
-export function renderReceiving(root: HTMLElement): void {
+/** a song on its way in; after a few seconds it says it's still trying, and can be called off */
+export function renderReceiving(root: HTMLElement, cancel?: () => void): void {
     const card = el('section', 'cg-load');
     card.append(el('p', 'cg-brand', 'CHARTS'));
-    card.append(el('h1', 'cg-load-title', 'Fetching the song…'));
+    const title = el('h1', 'cg-load-title', 'Fetching the song…');
+    card.append(title);
     root.replaceChildren(card);
+    if (!cancel) return;
+    window.setTimeout(() => {
+        if (!card.isConnected) return;
+        title.textContent = 'Still fetching…';
+        card.append(button('Cancel', cancel, 'cg-btn'));
+    }, 5000);
+}
+
+/** a message at the top, with what to do about it */
+export interface Notice {
+    text: string;
+    /** a button's words and what it does; 'paste' opens the paste box */
+    next?: [string, (() => void) | 'paste'][];
+}
+
+/** the church's licence number, and anything else set once */
+function settings(): HTMLElement {
+    const box = el('section', 'cg-settings');
+    box.append(el('h2', 'cg-label', 'SETTINGS'));
+    const field = el('input', 'cg-typed-input');
+    field.value = pref<string>(LICENCE, '');
+    field.placeholder = 'Your church’s CCLI licence number';
+    field.inputMode = 'numeric';
+    field.autocomplete = 'off';
+    field.id = 'cg-licence';
+    const label = el('label', 'cg-settings-name', 'CCLI licence number');
+    label.htmlFor = field.id;
+    field.addEventListener('change', () => setPref(LICENCE, field.value.trim()));
+    box.append(
+        label,
+        field,
+        el('p', 'cg-card-note', 'Slides show the CCLI line under each song with a CCLI number when this is set.'),
+    );
+    return box;
 }
 
 export function renderHome(
     root: HTMLElement,
     actions: HomeActions,
-    notice?: string,
+    notice?: string | Notice,
     fresh?: Set<string>,
 ): void {
     root.replaceChildren(hero());
-    if (notice) root.append(el('p', 'cg-notice', notice));
-    if (IOS) root.append(connected() ? ready() : setup());
-    else root.append(ANDROID ? android() : computer());
-    root.append(paste(actions, !IOS && !ANDROID));
-    root.append(library(fresh));
+    const pasteBox = paste(actions, !IOS && !ANDROID);
+    // the way in, always first; a song to try for someone with nothing saved yet
+    const way = IOS ? (connected() ? ready() : setup()) : ANDROID ? android() : computer();
+    root.append(way);
+    if (notice) {
+        const n = typeof notice === 'string' ? { text: notice } : notice;
+        const box = el('div', 'cg-notice');
+        box.append(el('p', '', n.text));
+        if (n.next?.length) {
+            const row = el('div', 'cg-notice-next');
+            for (const [words, run] of n.next)
+                row.append(
+                    button(words, () => {
+                        if (run !== 'paste') return run();
+                        pasteBox.open = true;
+                        pasteBox.querySelector('textarea')?.focus();
+                    }, 'cg-btn cg-btn-small'),
+                );
+            box.append(row);
+        }
+        root.append(box);
+    }
+    const empty = !connected() && !songs().length && !sets().length;
+    if (empty) root.append(button('Try a sample song', () => actions.sample(), 'cg-btn cg-sample'));
+    root.append(library(fresh), pasteBox);
+    root.append(settings());
     smoothDetails(root);
 }
 
@@ -415,7 +504,7 @@ export function renderLoad(root: HTMLElement, actions: HomeActions): void {
         box.focus();
     };
     const go = button(
-        'LOAD SONG',
+        'Load song',
         () => {
             void actions.pasteClipboard().then((got) => {
                 if (got === 'blocked') manual();

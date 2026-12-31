@@ -7,6 +7,7 @@ import {
     renderLoad,
     renderReceiving,
     type HomeActions,
+    type Notice,
 } from './home.ts';
 import { closeLibrary } from './library.ts';
 import { parseSheet } from './parse.ts';
@@ -113,10 +114,33 @@ const actions: HomeActions = {
         if (source) open(source);
         return source !== null;
     },
+    sample() {
+        open(SAMPLE);
+    },
+};
+
+/** a song to try first: Amazing Grace, John Newton's words of 1779, long out of copyright */
+const SAMPLE: SongSource = {
+    title: 'Amazing Grace',
+    artist: 'John Newton',
+    key: 'G',
+    capo: null,
+    url: null,
+    sheet: [
+        '[Verse 1]',
+        'G              G7        C        G',
+        'Amazing grace, how sweet the sound',
+        'G                         D',
+        'That saved a wretch like me',
+        'G             G7       C        G',
+        'I once was lost, but now am found',
+        'G          D          G',
+        'Was blind, but now I see',
+    ].join('\n'),
 };
 
 /** fresh: songs and sets that just arrived, brought in as an import brings them */
-function showHome(notice?: string, fresh?: Set<string>): void {
+function showHome(notice?: string | Notice, fresh?: Set<string>): void {
     if (!app) return;
     document.title = 'Charts';
     app.dataset.view = 'home';
@@ -233,7 +257,7 @@ function route(): void {
         try {
             text = decodeURIComponent(hash.slice(hash.indexOf('=') + 1));
         } catch {
-            showHome('That link was cut short. Try sharing the page again.');
+            showHome({ text: 'That link was cut short. Share the page again, or paste the sheet.', next: [['Paste instead', 'paste']] });
             return;
         }
         const source = fromText(text);
@@ -242,7 +266,7 @@ function route(): void {
             history.replaceState(null, '', `#song=${saved.id}`);
             showSong(saved);
         } else {
-            showHome('Couldn’t find a chord sheet in that page.');
+            showHome({ text: 'Couldn’t find a chord sheet in that page.', next: [['Paste instead', 'paste']] });
         }
         return;
     }
@@ -256,8 +280,13 @@ function route(): void {
         markConnected();
         if (!app) return;
         app.dataset.view = 'load';
-        renderReceiving(app);
+        let off = false;
+        renderReceiving(app, () => {
+            off = true;
+            showHome();
+        });
         void receive().then((got) => {
+            if (off) return;
             const source = got && fromPages(got.data, got.page, got.url);
             if (source) open(source);
             // cut off from the opener: the bookmarklet copied it too
@@ -293,19 +322,33 @@ function takeShared(): boolean {
         return true;
     }
     markConnected();
+    fetchPage(url);
+    return true;
+}
+
+/** a shared page fetched by the server and opened; called off by hand, or after 20 seconds */
+function fetchPage(url: string): void {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), 20_000);
     if (app) {
         app.dataset.view = 'load';
-        renderReceiving(app);
+        renderReceiving(app, () => stop.abort());
     }
-    void fetch(`/api/page?url=${encodeURIComponent(url)}`)
+    const visit: [string, () => void] = ['Open the page', () => void window.open(url, '_blank', 'noopener')];
+    void fetch(`/api/page?url=${encodeURIComponent(url)}`, { signal: stop.signal })
         .then(async (res) => {
             if (!res.ok) throw new Error(await res.text());
             const source = fromPages('', await res.text(), res.headers.get('x-page-url') ?? url);
             if (source) open(source);
-            else showHome('Couldn’t find a chord sheet on that page.');
+            else showHome({ text: 'Couldn’t find a chord sheet on that page.', next: [visit, ['Paste instead', 'paste']] });
         })
-        .catch(() => showHome('Couldn’t fetch that page. Try again, or paste the sheet by hand.'));
-    return true;
+        .catch(() =>
+            showHome({
+                text: stop.signal.aborted ? 'Stopped fetching that page.' : 'Couldn’t fetch that page.',
+                next: [['Try again', () => fetchPage(url)], ['Paste instead', 'paste'], visit],
+            }),
+        )
+        .finally(() => clearTimeout(timer));
 }
 
 window.addEventListener('hashchange', route);

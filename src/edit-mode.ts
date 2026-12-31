@@ -161,7 +161,7 @@ export function editMode(o: EditHooks): {
         r.append(...items);
         return r;
     };
-    const cancel = (): HTMLButtonElement => button('CANCEL', idle, 'cg-btn cg-btn-small cg-btn-quiet');
+    const cancel = (): HTMLButtonElement => button('Cancel', idle, 'cg-btn cg-btn-small cg-btn-quiet');
     /** what the panel is about, lit on the sheet: a word, a line or a heading; nothing when idle */
     const mark = (selector: string | null): void => {
         for (const on of o.sheet.querySelectorAll('.cg-edit-on')) on.classList.remove('cg-edit-on');
@@ -180,8 +180,8 @@ export function editMode(o: EditHooks): {
         mark(null);
         clearGaps();
         const can = o.history();
-        const undoBtn = button('UNDO', o.undo);
-        const redoBtn = button('REDO', o.redo);
+        const undoBtn = button('Undo', o.undo);
+        const redoBtn = button('Redo', o.redo);
         undoBtn.disabled = !can.undo;
         redoBtn.disabled = !can.redo;
         const hint = el(
@@ -197,10 +197,10 @@ export function editMode(o: EditHooks): {
             module('+ SECTION', 'section'),
         );
         show(
-            row(label('EDITING'), undoBtn, redoBtn, button('EDIT AS TEXT', o.asText)),
+            row(label('EDITING'), undoBtn, redoBtn, button('Edit as text', o.asText)),
             tray,
             hint,
-            button('DONE', o.done, 'cg-btn cg-btn-primary cg-edit-done'),
+            button('Done', o.done, 'cg-btn cg-btn-primary cg-edit-done'),
         );
     }
 
@@ -343,7 +343,7 @@ export function editMode(o: EditHooks): {
                 commit();
             }
         });
-        show(label('NEW LINE'), area, row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
+        show(label('NEW LINE'), area, row(button('Save', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
     }
 
     /** the song's title, artist and CCLI number; a mashup's for each of its songs, its name made of theirs */
@@ -370,7 +370,7 @@ export function editMode(o: EditHooks): {
             const artist = field(p.artist, 'Artist');
             const ccli = field(p.ccli ?? '', 'CCLI song #');
             ccli.inputMode = 'numeric';
-            const find = el('a', 'cg-btn cg-btn-small', 'FIND');
+            const find = el('a', 'cg-btn cg-btn-small', 'Find');
             find.target = '_blank';
             find.rel = 'noopener';
             const aim = (): void => {
@@ -403,7 +403,7 @@ export function editMode(o: EditHooks): {
                 label('MASHUP'),
                 name,
                 ...each.flatMap((e, i) => [label(`SONG ${i + 1}`), ...e.rows]),
-                row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
+                row(button('Save', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
             );
             return;
         }
@@ -416,7 +416,7 @@ export function editMode(o: EditHooks): {
             if (t === o.title && a === o.artist && n === o.ccli) return idle();
             o.rename(t, a, n);
         };
-        show(label('TITLE AND ARTIST'), ...one.rows, row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
+        show(label('TITLE AND ARTIST'), ...one.rows, row(button('Save', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
     }
 
     /** a chord name to type or pick; commit gets it in the written key */
@@ -457,10 +457,10 @@ export function editMode(o: EditHooks): {
         for (const name of o.chords()) picks.append(button(name, () => commit(name), 'cg-btn cg-btn-small cg-edit-pick'));
         show(
             label(f.title),
-            row(input, button('SAVE', () => commit(), 'cg-btn cg-btn-small cg-btn-primary')),
+            row(input, button('Save', () => commit(), 'cg-btn cg-btn-small cg-btn-primary')),
             o.chords().length ? picks : null,
             f.moves ?? null,
-            row(...(f.remove ? [button('DELETE', f.remove)] : []), cancel()),
+            row(...(f.remove ? [button('Delete', f.remove)] : []), cancel()),
         );
     }
 
@@ -515,7 +515,7 @@ export function editMode(o: EditHooks): {
         show(
             label('WORDS · chords stay on their words'),
             area,
-            row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
+            row(button('Save', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
         );
     }
 
@@ -533,7 +533,7 @@ export function editMode(o: EditHooks): {
         });
         const picks = el('div', 'cg-edit-picks');
         for (const name of NAMES) picks.append(button(name, () => commit(name), 'cg-btn cg-btn-small cg-edit-pick'));
-        show(label('NEW SECTION'), row(input, button('ADD', () => commit(), 'cg-btn cg-btn-small cg-btn-primary')), picks, row(cancel()));
+        show(label('NEW SECTION'), row(input, button('Add', () => commit(), 'cg-btn cg-btn-small cg-btn-primary')), picks, row(cancel()));
     }
 
     /** a chord onto a line of chords after its kth, then the next after that, till cancelled */
@@ -556,7 +556,7 @@ export function editMode(o: EditHooks): {
         markRow(r);
         const first =
             line.kind === 'lyric'
-                ? button('EDIT WORDS', () => wordsForm(r))
+                ? button('Edit words', () => wordsForm(r))
                 : button('+ CHORD', () =>
                       line.kind === 'chords'
                           ? addOn(r, line.items.length - 1)
@@ -566,7 +566,7 @@ export function editMode(o: EditHooks): {
                                 commit: (n) => save(addChord(lines, r, 0, n), 'Add chord'),
                             }),
                   );
-        show(label('LINE'), row(first, button('DELETE LINE', () => save(removeLine(lines, r), 'Delete line')), cancel()));
+        show(label('LINE'), row(first, button('Delete line', () => save(removeLine(lines, r), 'Delete line')), cancel()));
     }
 
     /** a heading: renamed, or taken away with all under it. New lines and sections come from the tray */
@@ -590,8 +590,8 @@ export function editMode(o: EditHooks): {
         });
         show(
             label('SECTION'),
-            row(input, button('RENAME', rename, 'cg-btn cg-btn-small cg-btn-primary')),
-            row(button('DELETE SECTION', () => save(removeSection(lines, r), 'Delete section')), cancel()),
+            row(input, button('Rename', rename, 'cg-btn cg-btn-small cg-btn-primary')),
+            row(button('Delete section', () => save(removeSection(lines, r), 'Delete section')), cancel()),
         );
     }
 

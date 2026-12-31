@@ -28,8 +28,27 @@ export function mix(from: string, to: string, part: number): string {
     return `#${a.map((v, i) => Math.round(v + ((b[i] ?? 0) - v) * part).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** the credit line's colour */
-export const faint = (t: Theme): string => mix(t.accent, t.bg, 0.5);
+/** how far apart two colours read, 1 to 21, as WCAG counts it */
+function contrast(a: string, b: string): number {
+    const lum = (hex: string): number => {
+        const [r, g, bl] = [1, 3, 5].map((i) => {
+            const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+            return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+    };
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+}
+
+/** the credit line's colour: the words' colour faded toward the background, as far as still reads (4.5 to 1) */
+export function faint(t: Theme): string {
+    for (let part = 0.6; part > 0; part -= 0.05) {
+        const c = mix(t.text, t.bg, part);
+        if (contrast(c, t.bg) >= 4.5) return c;
+    }
+    return t.text;
+}
 
 export interface Font {
     id: string;

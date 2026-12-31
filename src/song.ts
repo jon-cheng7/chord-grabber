@@ -347,10 +347,29 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     back.href = '#';
     back.setAttribute('aria-label', 'Back');
     const titles = el('div', 'cg-titles');
-    titles.append(
-        heading,
-        el('p', 'cg-artist', s.artist),
-    );
+    // what's changed how it reads, at a glance, on the artist's line so the bar keeps its height; a tap undoes it
+    const modes = el('div', 'cg-modes');
+    const byline = el('div', 'cg-byline');
+    byline.append(el('p', 'cg-artist', s.artist), modes);
+    titles.append(heading, byline);
+    const showModes = (): void => {
+        const chip = (text: string, off: () => void): HTMLButtonElement => {
+            const b = button(`${text} ×`, () => {
+                off();
+                draw();
+                showModes();
+            }, 'cg-mode');
+            // not a tap on the titles, which rename in edit mode
+            b.addEventListener('click', (e) => e.stopPropagation());
+            b.setAttribute('aria-label', `${text}: tap to turn off`);
+            return b;
+        };
+        modes.replaceChildren(
+            ...(simple ? [chip('Simplified', () => { simple = false; setPref('cg-simple', false); })] : []),
+            ...(numbers ? [chip('Numerals', () => { numbers = false; setPref('cg-numbers', false); })] : []),
+        );
+        modes.hidden = !modes.childElementCount;
+    };
     const renameHere = (): void => {
         if (editing === s.id && !stepping) edit?.details();
     };
@@ -366,11 +385,26 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 `${inSet.set.name} · ${place!.at + 1} of ${inSet.set.entries.length}`,
             ),
         );
-    const playBtn = button(
-        '',
-        () => (scrolling ? scrolling.stop() : stepping ? stopStep() : scrollMode ? startScroll() : startStep()),
-        'cg-icon',
-    );
+    showModes();
+    // play runs the way last chosen: the chords stepped through, the words as slides, or the sheet scrolling at
+    // tempo; the arrow beside it chooses. While anything's going it stops it
+    type How = 'step' | 'show' | 'scroll';
+    let how = pref<How>('cg-play', 'step');
+    const HOW: Record<How, string> = { step: 'Play along', show: 'Slideshow', scroll: 'Auto-scroll' };
+    const runHow = (next: How): void => {
+        how = next;
+        setPref('cg-play', how);
+        syncPlay();
+        if (how === 'step') startStep();
+        else if (how === 'show') inSet && place ? startShow(place.set, place.at) : startSongShow(song(s.id) ?? s);
+        else startScroll();
+    };
+    const playBtn = button('', () => (scrolling ? scrolling.stop() : stepping ? stopStep() : runHow(how)), 'cg-icon cg-play-main');
+    const playMore = button('', () => openPop(playPop, playMore), 'cg-icon cg-play-more');
+    playMore.innerHTML = CARET_ICON;
+    playMore.setAttribute('aria-label', 'Choose how to play');
+    const playGroup = el('div', 'cg-play-group');
+    playGroup.append(playBtn, playMore);
     const shareBtn = button('', () => openPop(sharePop, shareBtn), 'cg-icon');
     shareBtn.innerHTML = SHARE_ICON;
     shareBtn.setAttribute('aria-label', 'Share or print');
@@ -378,6 +412,16 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     menuBtn.innerHTML = MENU_ICON;
     menuBtn.setAttribute('aria-label', 'Song options');
 
+    const playPop = popover([
+        {
+            items: [
+                { label: HOW.step, on: () => how === 'step', pick: () => runHow('step') },
+                // the words as slides: from a set, from this song on through the rest
+                { label: HOW.show, on: () => how === 'show', pick: () => runHow('show') },
+                { label: HOW.scroll, on: () => how === 'scroll', pick: () => runHow('scroll') },
+            ],
+        },
+    ]);
     const sharePop = popover([
         {
             items: [
@@ -409,7 +453,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             ],
         },
     ]);
-    const menuPop = popover([
+    // how the sheet reads, apart from what you do with it
+    const viewPop = popover([
         {
             label: 'CHORDS',
             items: [
@@ -420,8 +465,45 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                         simple = !simple;
                         setPref('cg-simple', simple);
                         draw();
+                        showModes();
                     },
                 },
+                {
+                    label: 'Numerals',
+                    on: () => numbers,
+                    pick: () => {
+                        numbers = !numbers;
+                        setPref('cg-numbers', numbers);
+                        if (numbers && !written) toast('No key to count from');
+                        draw();
+                        showModes();
+                    },
+                },
+            ],
+        },
+        {
+            label: 'LAYOUT',
+            items: [
+                {
+                    label: 'Scroll view',
+                    on: () => view === 'scroll',
+                    pick: () => setView('scroll'),
+                },
+                {
+                    label: 'Page view',
+                    on: () => view === 'pages',
+                    pick: () => setView('pages'),
+                },
+            ],
+        },
+    ]);
+    const viewBtn = button('Aa', () => openPop(viewPop, viewBtn), 'cg-icon cg-view-btn');
+    viewBtn.setAttribute('aria-label', 'How it reads');
+    viewBtn.title = 'How it reads';
+    const menuPop = popover([
+        {
+            label: 'CHORDS',
+            items: [
                 {
                     label: 'Capo',
                     on: () => capo > 0,
@@ -433,16 +515,6 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                     },
                 },
                 {
-                    label: 'Numerals',
-                    on: () => numbers,
-                    pick: () => {
-                        numbers = !numbers;
-                        setPref('cg-numbers', numbers);
-                        if (numbers && !written) toast('No key to count from');
-                        draw();
-                    },
-                },
-                {
                     label: 'Chord shapes',
                     pick: () => shapes.openPanel(),
                 },
@@ -451,18 +523,6 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         {
             label: 'PLAYBACK',
             items: [
-                {
-                    label: 'Auto-scroll',
-                    on: () => scrollMode,
-                    pick: () => {
-                        scrollMode = !scrollMode;
-                        setPref('cg-autoscroll', scrollMode);
-                        scrolling?.stop();
-                        if (stepping) stopStep();
-                        syncPlay();
-                        toast(scrollMode ? `Play scrolls at ${beat.bpm} BPM: set it at the foot as it goes` : 'Play steps through the chords');
-                    },
-                },
                 {
                     label: 'Sound and rhythm',
                     on: () => !sounds.hidden,
@@ -483,35 +543,14 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         {
             label: 'SONG',
             items: [
-                // the words as slides: from a set, from this song on through the rest
-                {
-                    label: 'Slideshow',
-                    pick: () => (inSet && place ? startShow(place.set, place.at) : startSongShow(song(s.id) ?? s)),
-                },
                 {
                     label: 'Edit song',
                     pick: () => startEdit(),
                 },
             ],
         },
-        {
-            label: 'VIEW',
-            items: [
-                {
-                    label: 'Scroll view',
-                    on: () => view === 'scroll',
-                    pick: () => setView('scroll'),
-                },
-                {
-                    label: 'Page view',
-                    on: () => view === 'pages',
-                    pick: () => setView('pages'),
-                },
-            ],
-        },
     ]);
-    // auto-scroll: a mode, set in the menu, that Play runs instead of stepping through the chords by tap
-    let scrollMode = pref<boolean>('cg-autoscroll', false);
+    // auto-scroll: the sheet gliding up at the song's tempo, one of Play's three
     let scrolling: Scroller | null = null;
     /** Play's face: stop while anything's going, play otherwise */
     const syncPlay = (): void => {
@@ -519,11 +558,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         playBtn.innerHTML = going ? STOP_ICON : PLAY_ICON;
         playBtn.setAttribute(
             'aria-label',
-            going ? (scrolling ? 'Stop scrolling' : 'Stop playing') : scrollMode ? 'Scroll at tempo' : 'Play the chords',
+            going ? (scrolling ? 'Stop scrolling' : 'Stop playing') : HOW[how],
         );
-        playBtn.title = scrollMode
-            ? 'Scroll at the song’s tempo, from where the page is'
-            : 'Play from the top of the screen, or tap any chord';
+        playBtn.title = going ? '' : HOW[how];
+        playMore.hidden = going;
     };
     // while it scrolls, a bar at the foot sets its tempo: typed, or tapped out on the beat
     const scrollBar = el('div', 'cg-stepbar cg-scrollbar');
@@ -548,7 +586,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     // tapped on the beat: the last few taps' pace, once there are two close enough together
     let taps: number[] = [];
     const tapBtn = button(
-        'TAP',
+        'Tap',
         () => {
             const now = performance.now();
             taps = [...taps.filter((x) => now - x < 2500), now].slice(-5);
@@ -573,7 +611,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         popIn(scrollBar);
         syncPlay();
     };
-    bar.append(back, titles, playBtn, shareBtn, menuBtn, sharePop, menuPop);
+    bar.append(back, titles, playGroup, viewBtn, shareBtn, menuBtn, playPop, viewPop, sharePop, menuPop);
     const setView = (next: View): void => {
         view = next;
         setPref('cg-view', view);
@@ -595,10 +633,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         },
         'cg-reharm-btn',
     );
-    reharmBtn.innerHTML = `${SPARK_ICON}<span>REHARM</span>`;
+    reharmBtn.innerHTML = `${SPARK_ICON}<span>Reharm</span>`;
     const hint = el('p', 'cg-tools-hint');
     const clear = button(
-        'CLEAR',
+        'Clear',
         () => {
             saveEdits([], 'Cleared reharm');
             toastUndo('Reharm cleared');
@@ -648,7 +686,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 if (i === playing) tag.classList.add('cg-on');
                 return tag;
             }),
-            el('span', 'cg-order-edit', 'EDIT'),
+            el('span', 'cg-order-edit', 'Edit'),
         );
     };
     const openOrder = (): void =>
@@ -798,7 +836,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                         return pick;
                     }),
                 ),
-                ...(s.own ? [wide('GUESS FROM THE CHORDS', () => fixKey(null))] : []),
+                ...(s.own ? [wide('Guess from the chords', () => fixKey(null))] : []),
             );
             return;
         }
@@ -819,7 +857,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 if ((to - shift) % 12 === 0) pick.classList.add('cg-key-on');
                 return pick;
             }),
-            wide(`NOT IN ${now}?`, () => {
+            wide(`Not in ${now}?`, () => {
                 fixing = true;
                 fillPicker();
             }),
@@ -833,7 +871,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         capos.replaceChildren(
             ...Array.from({ length: 8 }, (_, fret) => {
                 const pick = button(
-                    fret ? String(fret) : 'NONE',
+                    fret ? String(fret) : 'None',
                     () => {
                         record('Capo');
                         const next = shift + fret - capo;
@@ -911,7 +949,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             el('span', 'cg-key-sub', 'BPM'),
         );
         const tap = button(
-            'TAP',
+            'Tap',
             () => {
                 const next = tapTempo();
                 if (next) keepBeat({ ...beat, bpm: next }, false);
@@ -1171,8 +1209,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         if (reharm && tapReharm(e.target as Element)) return;
         // tapping a chord plays from there
         const at = shownAt(e.target as Element);
-        // scrolling's the mode: a tapped chord doesn't start the other one
-        if (!reharm && at && !scrollMode) {
+        // while it scrolls, a tapped chord doesn't start the other one
+        if (!reharm && at && !scrolling) {
             startStep(at);
             return;
         }
@@ -1269,7 +1307,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         sheet.classList.toggle('cg-reharm', reharm && !editNow);
         sheet.classList.toggle('cg-editing', editNow);
         // editing: only the sheet and its panel answer; the rest dims and takes no taps or keys
-        for (const part of [back, playBtn, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
+        for (const part of [back, playBtn, playMore, viewBtn, modes, shareBtn, menuBtn, key, dock, picker, capos, sounds, pager, setNav]) {
             part.inert = editNow;
             part.classList.toggle('cg-inert', editNow);
         }
@@ -1797,7 +1835,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     }
     /** a change worth a second chance: the message carries an undo */
     const toastUndo = (text: string): void =>
-        toast(text, { label: 'UNDO', run: undo });
+        toast(text, { label: 'Undo', run: undo });
 
     /** edit mode: the sheet edited where it's drawn */
     const startEdit = (): void => {
@@ -1946,7 +1984,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         if (place && entry) setEntrySong(place.set, place.at, copy.id);
         location.hash = `song=${copy.id}${where}`;
         toast(`Made ${title}`, {
-            label: 'UNDO',
+            label: 'Undo',
             run: () => {
                 // the set plays this song again, as it was; the mashup's gone
                 if (place && entry) {
@@ -2021,6 +2059,8 @@ const UNDO_ICON =
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 const REDO_ICON =
     '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>';
+const CARET_ICON =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 const PLAY_ICON =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>';
 const STOP_ICON =
