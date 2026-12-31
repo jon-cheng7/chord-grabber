@@ -9,7 +9,7 @@ import {
     type Sound,
 } from './audio.ts';
 import { borrowedSong, findSections, keyIn, sameSections } from './arrange.ts';
-import { borrowable, cameFrom, mashUp } from './mashup.ts';
+import { borrowable, cameFrom, creditsOf, mashArtist, mashTitle, mashUp, partsOf } from './mashup.ts';
 import { closeEditor, openEditor, sheetText } from './editor.ts';
 import { editMode } from './edit-mode.ts';
 import { removeSection, type Change } from './sheet-edit.ts';
@@ -86,6 +86,7 @@ import {
     setFret,
     setOwn,
     setCcli,
+    setCredits,
     setGroove as keepGroove,
     updateSheet,
     setPref,
@@ -1304,9 +1305,11 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 title: s.title,
                 artist: s.artist,
                 ccli: s.ccli ?? '',
-                rename: (title, artist, ccli) => {
+                ...(s.mashup && { parts: partsOf(s, songs()) }),
+                rename: (title, artist, ccli, parts) => {
                     setDetails(s.id, title, artist);
                     setCcli(s.id, ccli);
+                    if (parts) setCredits(s.id, creditsOf(parts));
                     const fresh = song(s.id);
                     if (fresh) renderSong(app, fresh, place);
                     toast('Saved');
@@ -1882,9 +1885,11 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             c = { lines: next.lines, from: next.from.map((f) => (f < 0 ? -1 : (was[f] ?? -1))) };
         }
         const parts = made.filter((t) => t !== title);
-        // a mashup you've renamed keeps your name
-        const named = s.title !== made.join(' / ');
-        setMashup(s.id, named ? s.title : parts.join(' / '), parts.length > 1 ? parts : undefined);
+        // its name and artist made again from the songs left
+        const left = partsOf({ ...s, mashup: parts }, songs());
+        setMashup(s.id, mashTitle(left), parts.length > 1 ? parts : undefined);
+        setDetails(s.id, mashTitle(left), mashArtist(left));
+        setCredits(s.id, creditsOf(left));
         saveLines(c, 'Unmash');
         toastUndo(`Took out ${title}`);
     };
@@ -1896,9 +1901,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         if (!made) return;
         const was = s.mashup ?? [s.title];
         const parts = [...was, ...made.from.filter((t) => !was.includes(t))];
-        // a mashup you've renamed keeps your name
-        const named = s.mashup && s.title !== s.mashup.join(' / ');
-        const title = named ? s.title : parts.join(' / ');
+        // each song's title, artist and number filled from its own song, the mashup's name and artist made of them
+        const credits = partsOf({ ...s, mashup: parts }, songs());
+        const title = mashTitle(credits);
+        const artist = mashArtist(credits);
         // reharm stays on this song's lines
         const fresh = parseSheet(made.sheet);
         const kept = carry(edits, lines, fresh, made.rows);
@@ -1912,6 +1918,8 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
             );
             if (inSet) keepOrder(made.order);
             setMashup(s.id, title, parts);
+            setDetails(s.id, title, artist);
+            setCredits(s.id, creditsOf(credits));
             const now = song(s.id);
             if (now) renderSong(app, now, place);
             toastUndo(`Added ${made.from.join(', ')}`);
@@ -1919,11 +1927,13 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         }
         const copy = save({
             title,
-            artist: s.artist,
+            artist,
             key: s.key,
             capo: s.capo,
             sheet: made.sheet,
             url: s.url,
+            ccli: s.ccli,
+            credits: creditsOf(credits),
         });
         setMashup(copy.id, title, parts);
         setShift(copy.id, shift);

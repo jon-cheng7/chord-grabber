@@ -3382,3 +3382,18 @@ body:has(.cg-has-stepbar) .cg-shapes {
 .cg-show-licence {
     width: 100%;
 }
+
+/* a mashup's name, as its songs' titles make it */
+.cg-edit-mashname {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+}
+
+/* how many times a slide's one line is sung */
+.cg-show-words .cg-show-times {
+    margin-top: 0.3em;
+    font-size: 0.6em;
+    color: var(--cg-show-accent);
+    opacity: 0.75;
+    letter-spacing: 0.04em;
+}

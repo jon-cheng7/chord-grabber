@@ -69,3 +69,8 @@ test('no line of one word: it joins its neighbour', () => {
     assert.deepEqual(shape(words('Oh', 'I will trust in You')), ['Oh I will trust in You']);
     assert.deepEqual(shape(words('I will trust in You', 'Hallelujah')), ['I will trust in You Hallelujah']);
 });
+
+test('a part of one line sung over is that line once, with how many times', () => {
+    const slides = songSlides(parts('[Tag]', 'Holy is the Lord our God', 'Holy is the Lord our God', 'Holy is the Lord our God'));
+    assert.deepEqual(slides, [['Holy is the Lord our God', '(x3)']]);
+});

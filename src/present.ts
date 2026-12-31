@@ -3,12 +3,13 @@
 
 import { findSections } from './arrange.ts';
 import { fileFor, handFile } from './files.ts';
-import { parseSheet } from './parse.ts';
+import { cameFrom, partsOf } from './mashup.ts';
+import { parseSheet, type Line } from './parse.ts';
 import { pptx } from './pptx.ts';
 import { asInSet } from './printable.ts';
 import { makeLink, makeSetLink, sendLink } from './share.ts';
-import { sectionsOf, songSlides, type ShowSlide } from './slides.ts';
-import { lookOf, pref, setLook, setPref, sets, song, type Look, type Saved, type Setlist } from './store.ts';
+import { TIMES, sectionsOf, songSlides, type ShowSlide } from './slides.ts';
+import { lookOf, pref, setLook, setPref, sets, song, songs, type Look, type Saved, type Setlist } from './store.ts';
 import { FONTS, THEMES, faint, fontOf, loadFonts, themeOf } from './themes.ts';
 import { toast } from './toast.ts';
 import { buildView } from './view.ts';
@@ -42,10 +43,31 @@ export function showOf(set: Setlist): ShowSlide[] {
         const lines = parseSheet(s.sheet);
         const sections = findSections(lines);
         const view = buildView(lines, sections.library.length >= 2 ? sections : null, o.order ?? sections.order, o.edits);
-        const title = s.artist ? `${s.title} · ${s.artist}` : s.title;
-        const credit = licence && s.ccli ? `CCLI Song # ${s.ccli} · CCLI Licence # ${licence}` : null;
-        const slides = songSlides(sectionsOf(view)).map((ls) => ({ lines: ls, at, title, credit }));
-        out.push(...slides);
+        const parts = sectionsOf(view);
+        // a mashup names the song each part is from, not itself: its parts in runs, a run a song
+        const made = s.mashup;
+        const fromOf = (rows: readonly Line[]): string => {
+            const head = rows.find((r) => r.kind === 'section');
+            return (made && head?.kind === 'section' && cameFrom(head.label, made)) || (made?.[0] ?? s.title);
+        };
+        const runs: { from: string; parts: Line[][] }[] = [];
+        for (const rows of parts) {
+            const from = fromOf(rows);
+            const last = runs[runs.length - 1];
+            if (last && last.from === from) last.parts.push(rows);
+            else runs.push({ from, parts: [rows] });
+        }
+        const credits = made ? partsOf(s, songs()) : [];
+        for (const run of runs) {
+            // the song it came from, for its artist and number
+            const own = made ? credits.find((c) => c.key === run.from) : s;
+            const artist = own?.artist ?? s.artist;
+            const number = own?.ccli;
+            const name = own?.title ?? run.from;
+            const title = artist ? `${name} · ${artist}` : name;
+            const credit = licence && number ? `CCLI Song # ${number} · CCLI Licence # ${licence}` : null;
+            out.push(...songSlides(run.parts).map((ls) => ({ lines: ls, at, title, credit })));
+        }
     });
     return out;
 }
@@ -272,7 +294,7 @@ function run(from: Source, at: number): void {
         root.dataset.credits = look.credits;
         root.classList.toggle('cg-show-black', black);
         const s = slides[i];
-        words.replaceChildren(...(s?.lines ?? []).map((l) => el('p', '', l)));
+        words.replaceChildren(...(s?.lines ?? []).map((l) => el('p', TIMES.test(l) ? 'cg-show-times' : '', l)));
         credits.hidden = !s?.lines.length || look.credits === 'hidden';
         title.textContent = s?.title ?? '';
         credit.textContent = s?.credit ?? '';

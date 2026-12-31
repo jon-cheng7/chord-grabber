@@ -119,6 +119,7 @@ function readSong(v: unknown): Saved | null {
         url: text(o.url),
         own: text(o.own) ?? undefined,
         ccli: text(o.ccli) ?? undefined,
+        credits: o.credits && typeof o.credits === 'object' ? (o.credits as Saved['credits']) : undefined,
         shift: typeof o.shift === 'number' ? o.shift : undefined,
         fret: typeof o.fret === 'number' ? o.fret : undefined,
         groove: readGroove(o.groove),

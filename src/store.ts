@@ -2,7 +2,7 @@
 
 import type { Edit } from './edits.ts';
 import type { Groove } from './groove.ts';
-import type { SongSource } from './ug.ts';
+import type { Credit, SongSource } from './ug.ts';
 
 export interface Saved extends SongSource {
     id: string;
@@ -68,6 +68,7 @@ export function save(source: SongSource): Saved {
         added: Date.now(),
         own: source.own ?? old?.own,
         ccli: source.ccli ?? old?.ccli,
+        credits: source.credits ?? old?.credits,
         shift: old?.shift,
         fret: old?.fret,
         edits: old?.edits,
@@ -107,6 +108,14 @@ export function setOwn(id: string, own: string | null): void {
         songs().map((s) =>
             s.id === id ? { ...s, own: own ?? undefined } : s,
         ),
+    );
+}
+
+/** a mashup's credits, song by song */
+export function setCredits(id: string, credits: Record<string, Credit>): void {
+    write(
+        SONGS,
+        songs().map((s) => (s.id === id ? { ...s, credits } : s)),
     );
 }
 

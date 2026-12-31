@@ -29,6 +29,7 @@ const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
     url: typeof o.url === 'string' ? o.url : null,
     ...(typeof o.own === 'string' && { own: o.own }),
     ...(typeof o.ccli === 'string' && { ccli: o.ccli }),
+    ...(o.credits && typeof o.credits === 'object' && { credits: o.credits }),
 });
 
 async function squeeze(text: string): Promise<string> {
@@ -92,7 +93,7 @@ export async function makeLink(
     groove: Groove | null = null,
     show = false,
 ): Promise<string> {
-    const { title, artist, key, capo, sheet, url, own, ccli } = song;
+    const { title, artist, key, capo, sheet, url, own, ccli, credits } = song;
     const data = await squeeze(
         JSON.stringify({
             title,
@@ -103,6 +104,7 @@ export async function makeLink(
             url,
             ...(own && { own }),
             ...(ccli && { ccli }),
+            ...(credits && { credits }),
             shift,
             fret,
             edits,
@@ -154,6 +156,7 @@ export async function makeSetLink(
             url: s.url,
             ...(s.own && { own: s.own }),
             ...(s.ccli && { ccli: s.ccli }),
+            ...(s.credits && { credits: s.credits }),
             edits: s.edits ?? [],
             arrangement: s.arrangement ?? null,
             fret: s.fret ?? null,

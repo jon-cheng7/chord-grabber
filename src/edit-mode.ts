@@ -5,6 +5,7 @@
 
 import { isChord } from './music/chord.ts';
 import type { Line } from './parse.ts';
+import { mashArtist, mashTitle, type Part } from './mashup.ts';
 import {
     addChord,
     chordPiece,
@@ -45,7 +46,9 @@ export interface EditHooks {
     artist: string;
     /** its CCLI song number, for the slides' credit */
     ccli: string;
-    rename: (title: string, artist: string, ccli: string) => void;
+    /** a mashup's songs, the one it started as first, each with its own artist and number */
+    parts?: Part[];
+    rename: (title: string, artist: string, ccli: string, parts?: Part[]) => void;
     asText: () => void;
     done: () => void;
 }
@@ -343,8 +346,10 @@ export function editMode(o: EditHooks): {
         show(label('NEW LINE'), area, row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
     }
 
-    /** the song's title, artist and CCLI number */
+    /** the song's title, artist and CCLI number; a mashup's for each of its songs, its name made of theirs */
     function details(): void {
+        // set below, once the fields are made
+        let commit = (): void => undefined;
         const field = (value: string, name: string): HTMLInputElement => {
             const input = el('input', 'cg-edit-input');
             input.value = value;
@@ -359,35 +364,59 @@ export function editMode(o: EditHooks): {
         };
         mark(null);
         o.titles.classList.add('cg-edit-on');
-        const title = field(o.title, 'Title');
-        const artist = field(o.artist, 'Artist');
-        const ccli = field(o.ccli, 'CCLI song #');
-        ccli.inputMode = 'numeric';
-        // SongSelect has the number; there's no other open way to look it up
-        const find = el('a', 'cg-btn cg-btn-small', 'FIND');
-        find.target = '_blank';
-        find.rel = 'noopener';
-        const aim = (): void => {
-            find.href = `https://songselect.ccli.com/search/results?search=${encodeURIComponent(`${title.value} ${artist.value}`.trim())}`;
+        /** a song's title, artist and number, and a SongSelect search for the number, the only open way to look it up */
+        const song = (p: { title: string; artist: string; ccli?: string }) => {
+            const title = field(p.title, 'Title');
+            const artist = field(p.artist, 'Artist');
+            const ccli = field(p.ccli ?? '', 'CCLI song #');
+            ccli.inputMode = 'numeric';
+            const find = el('a', 'cg-btn cg-btn-small', 'FIND');
+            find.target = '_blank';
+            find.rel = 'noopener';
+            const aim = (): void => {
+                find.href = `https://songselect.ccli.com/search/results?search=${encodeURIComponent(`${title.value} ${artist.value}`.trim())}`;
+            };
+            aim();
+            title.addEventListener('input', aim);
+            artist.addEventListener('input', aim);
+            return { title, artist, ccli, rows: [row(title), row(artist), row(ccli, find)] };
         };
-        aim();
-        title.addEventListener('input', aim);
-        artist.addEventListener('input', aim);
-        const commit = (): void => {
-            const t = title.value.trim();
-            if (!t) return title.focus();
-            const a = artist.value.trim();
-            const n = ccli.value.trim();
+        const parts = o.parts?.length ? o.parts : null;
+        if (parts) {
+            const each = parts.map((p) => ({ key: p.key, ...song(p) }));
+            const read = (): Part[] =>
+                each.map((e) => ({
+                    key: e.key,
+                    title: e.title.value.trim() || e.key,
+                    artist: e.artist.value.trim(),
+                    ccli: e.ccli.value.trim() || undefined,
+                }));
+            // the mashup's name, as its songs' titles make it
+            const name = el('p', 'cg-edit-mashname', mashTitle(parts));
+            for (const e of each) e.title.addEventListener('input', () => (name.textContent = mashTitle(read())));
+            commit = (): void => {
+                const next = read();
+                if (JSON.stringify(next) === JSON.stringify(parts.map((p) => ({ ...p, ccli: p.ccli || undefined })))) return idle();
+                o.rename(mashTitle(next), mashArtist(next), next[0]?.ccli ?? '', next);
+            };
+            show(
+                label('MASHUP'),
+                name,
+                ...each.flatMap((e, i) => [label(`SONG ${i + 1}`), ...e.rows]),
+                row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
+            );
+            return;
+        }
+        const one = song({ title: o.title, artist: o.artist, ccli: o.ccli });
+        commit = (): void => {
+            const t = one.title.value.trim();
+            if (!t) return one.title.focus();
+            const a = one.artist.value.trim();
+            const n = one.ccli.value.trim();
             if (t === o.title && a === o.artist && n === o.ccli) return idle();
             o.rename(t, a, n);
         };
-        show(
-            label('TITLE AND ARTIST'),
-            row(title),
-            row(artist),
-            row(ccli, find),
-            row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()),
-        );
+        show(label('TITLE AND ARTIST'), ...one.rows, row(button('SAVE', commit, 'cg-btn cg-btn-small cg-btn-primary'), cancel()));
     }
 
     /** a chord name to type or pick; commit gets it in the written key */

@@ -9,6 +9,7 @@ import { keyDistance, usesFlats } from './music/theory.ts';
 import { parseSheet, type Line } from './parse.ts';
 import { writtenKey } from './reharm.ts';
 import type { Saved } from './store.ts';
+import type { Credit } from './ug.ts';
 import { transposeLines } from './transpose.ts';
 
 /** another song's sections, ready to borrow: ids song/section */
@@ -28,6 +29,33 @@ export function cameFrom(label: string, made: readonly string[]): string | null 
     const tail = label.slice(at + 3);
     return made.slice(1).find((t) => tail && t.startsWith(tail)) ?? null;
 }
+
+/** one of a mashup's songs: the title it's known by in the sheet, and its credit */
+export type Part = { key: string; title: string; artist: string; ccli?: string };
+
+/** each song a mashup is made of, the one it started as first: its credit as kept, else its own song's */
+export function partsOf(s: Pick<Saved, 'mashup' | 'credits' | 'artist' | 'ccli'>, all: readonly Saved[]): Part[] {
+    return (s.mashup ?? []).map((key, i) => {
+        const kept = s.credits?.[key];
+        if (kept) return { ...kept, key, title: kept.title || key };
+        const own = all.find((x) => x.title === key && !x.mashup);
+        return {
+            key,
+            title: key,
+            artist: own?.artist ?? (i === 0 ? s.artist : ''),
+            ccli: own?.ccli ?? (i === 0 ? s.ccli : undefined),
+        };
+    });
+}
+
+/** a mashup's name and artist, made of its songs': "Way Maker / Oceans" */
+export const mashTitle = (parts: readonly Part[]): string => parts.map((p) => p.title).join(' / ');
+export const mashArtist = (parts: readonly Part[]): string =>
+    [...new Set(parts.map((p) => p.artist).filter(Boolean))].join(' / ');
+
+/** its songs' credits as kept, by the title each is known by */
+export const creditsOf = (parts: readonly Part[]): Record<string, Credit> =>
+    Object.fromEntries(parts.map(({ key, ...c }) => [key, c]));
 
 export interface Mashup {
     sheet: string;

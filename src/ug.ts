@@ -12,6 +12,16 @@ export interface SongSource {
     own?: string;
     /** its CCLI song number, for the credit on slides */
     ccli?: string;
+    /** a mashup's songs, each by its title: who it's by and its CCLI number */
+    credits?: Record<string, Credit>;
+}
+
+/** a song's credit on slides */
+export interface Credit {
+    /** its name as shown, once changed from the one it's known by */
+    title?: string;
+    artist: string;
+    ccli?: string;
 }
 
 const ENTITIES: Record<string, string> = {

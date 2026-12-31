@@ -1,9 +1,9 @@
 // A slideshow as a PowerPoint file, written by hand: one slide a slide, in the theme and layout chosen. Google
 // Slides opens it too
 
-import type { ShowSlide } from './slides.ts';
+import { TIMES, type ShowSlide } from './slides.ts';
 import type { Look } from './store.ts';
-import { faint, fontOf, themeOf } from './themes.ts';
+import { faint, fontOf, mix, themeOf } from './themes.ts';
 import { zip } from './zip.ts';
 
 // 16:9 in EMU: 13.333 by 7.5 inches
@@ -63,7 +63,9 @@ function slideXml(s: ShowSlide, look: Look): string {
                 'Words',
                 { x: side, y: Math.round(H * 0.14), w: W - side * 2, h: Math.round(H * 0.68) },
                 'ctr',
-                s.lines.map((text) => ({ text, size: SIZE[look.size], colour: t.text })),
+                s.lines.map((text) =>
+                    TIMES.test(text) ? { text, size: Math.round(SIZE[look.size] * 0.6), colour: mix(t.accent, t.bg, 0.25) } : { text, size: SIZE[look.size], colour: t.text },
+                ),
                 ALIGN[look.align],
                 face,
             ),

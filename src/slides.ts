@@ -105,6 +105,9 @@ function spread(lines: string[]): string[][] {
 
 const plain = (s: string): string => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 
+/** a slide's last line when it's one line sung over: "(x3)" */
+export const TIMES = /^\(x\d+\)$/;
+
 /**
  * a song's slides from its sections as played, each a list of lines; a part with no words has none. A tag (one line, or a repeat of the end of the part before) joins the slide before when there's room
  */
@@ -113,10 +116,21 @@ export function songSlides(sections: readonly (readonly Line[])[]): string[][] {
     let before: string[] = [];
     let lead: string[] | null = null;
     for (const rows of sections) {
-        const lines = shape(rows.flatMap((r) => { const l = lyric(r); return l ? [l] : []; }));
+        const sung = rows.flatMap((r) => { const l = lyric(r); return l ? [l] : []; });
+        const lines = shape(sung);
         // a part with no words has no slide: the words before stay up
         if (!lines.length) {
             before = [];
+            continue;
+        }
+        // a part that's one line over and over is that line once, and how many times
+        const said = sung.map((l) => plain(l.map((w) => w.text).join(' ')));
+        if (said.length > 1 && said.every((l) => l === said[0])) {
+            if (lead) slides.push(lead);
+            lead = null;
+            const once = shape([sung[0]!]);
+            slides.push([...once, `(x${sung.length})`]);
+            before = once;
             continue;
         }
         const last = slides[slides.length - 1];
