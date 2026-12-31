@@ -50,6 +50,38 @@ function button(
     return node;
 }
 
+/** a shelf with a way along it on a desktop: arrows at its ends a page at a time, and the wheel turned sideways */
+function scroller(shelf: HTMLElement): HTMLElement {
+    const wrap = el('div', 'cg-shelf-wrap');
+    const page = (dir: number): void => shelf.scrollBy({ left: dir * shelf.clientWidth * 0.8, behavior: 'smooth' });
+    const back = button('‹', () => page(-1), 'cg-shelf-arrow cg-shelf-back');
+    const on = button('›', () => page(1), 'cg-shelf-arrow cg-shelf-on');
+    back.setAttribute('aria-label', 'Earlier sets');
+    on.setAttribute('aria-label', 'More sets');
+    // an arrow shows only while there's more that way
+    const ends = (): void => {
+        back.hidden = shelf.scrollLeft < 4;
+        on.hidden = shelf.scrollLeft + shelf.clientWidth > shelf.scrollWidth - 4;
+    };
+    shelf.addEventListener('scroll', ends, { passive: true });
+    new ResizeObserver(ends).observe(shelf);
+    // the wheel goes along the shelf until it reaches an end, then the page scrolls as usual
+    shelf.addEventListener(
+        'wheel',
+        (e) => {
+            if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            const room = e.deltaY > 0 ? shelf.scrollWidth - shelf.clientWidth - shelf.scrollLeft : shelf.scrollLeft;
+            if (room < 1) return;
+            e.preventDefault();
+            shelf.scrollLeft += e.deltaY;
+        },
+        { passive: false },
+    );
+    wrap.append(shelf, back, on);
+    requestAnimationFrame(ends);
+    return wrap;
+}
+
 const plural = (n: number, word: string): string =>
     `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -333,7 +365,7 @@ export function library(fresh?: Set<string>): HTMLElement {
             shelf.append(card);
             if (fresh.has(c.id)) rise(card, i);
         });
-        section.append(shelf);
+        section.append(scroller(shelf));
 
         if (!all.length) return;
         section.append(

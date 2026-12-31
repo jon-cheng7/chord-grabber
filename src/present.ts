@@ -17,7 +17,12 @@ import { toast } from './toast.ts';
 import { buildView } from './view.ts';
 
 const LICENCE = 'cg-licence';
+const LAST_LOOK = 'cg-look';
+// where songs on their own kept theirs, before every slideshow took the last look
 const SONG_LOOK = 'cg-song-look';
+
+/** the look last chosen in any slideshow: where every new one starts */
+const lastLook = (): Look => lookOf(pref<Partial<Look> | null>(LAST_LOOK, null) ?? pref<Partial<Look>>(SONG_LOOK, {}));
 const IDLE_MS = 2500;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -110,7 +115,7 @@ export function startShow(setId: string, at = 0): void {
     run(
         {
             set,
-            look: lookOf(set.look),
+            look: set.look ? lookOf(set.look) : lastLook(),
             keep: (look) => setLook(set.id, look),
             link: () => makeSetLink(sets().find((x) => x.id === setId) ?? set, song, true),
         },
@@ -118,7 +123,7 @@ export function startShow(setId: string, at = 0): void {
     );
 }
 
-/** one song's slideshow, as it's played now; its look is the one songs on their own share */
+/** one song's slideshow, as it's played now, in the last look chosen */
 export function startSongShow(s: Saved): void {
     // as it's kept when shared, a link that opens its slideshow
     const link = (): Promise<string> => {
@@ -128,8 +133,8 @@ export function startSongShow(s: Saved): void {
     run(
         {
             set: { id: '', name: s.title, added: 0, entries: [{ song: s.id, shift: s.shift ?? 0 }] },
-            look: lookOf(pref<Partial<Look>>(SONG_LOOK, {})),
-            keep: (look) => setPref(SONG_LOOK, look),
+            look: lastLook(),
+            keep: () => undefined,
             link,
         },
         0,
@@ -263,8 +268,10 @@ function run(from: Source, at: number): void {
     bar.lastElementChild!.setAttribute('aria-label', 'Leave the slideshow');
     root.append(stage, bar, themePanel, formatPanel, remotePanel);
 
+    // a choice is kept with the set, and is where the next slideshow starts
     const keep = (): void => {
         from.keep(look);
+        setPref(LAST_LOOK, look);
         paint();
     };
 
