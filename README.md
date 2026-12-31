@@ -76,6 +76,8 @@ Every way in hands over a whole page, and `extract.ts` picks the song out on thi
 
 Then: blank-between-every-line spacing is folded, bare section names (Verse 1, Chorus…) become sections, key comes from a `data-key` or "Key:" on the page, and capo only when the sheet is written in the capo shapes. Title and artist come from `og:title`, minus the site name and "Chords".
 
+The key is guessed from the chords, the page only settling major or its relative minor. A song using only chords both keys share (C, Dm, Am and F fit C and F alike) can come out wrong: tap the key, then **NOT IN F?**, and pick the key it's really in. Nothing moves; only its name, the numbers and the reharm's sense of home change. It's kept with the song, in links and files, and **GUESS FROM THE CHORDS** there goes back.
+
 `fixtures/` holds saved pages from a few sites; `src/extract.test.ts` checks each one.
 
 ## How the sheet wraps

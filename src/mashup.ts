@@ -7,7 +7,7 @@ import { sheetText } from './editor.ts';
 import { applyEdits } from './edits.ts';
 import { keyDistance, usesFlats } from './music/theory.ts';
 import { parseSheet, type Line } from './parse.ts';
-import { sheetKey } from './reharm.ts';
+import { writtenKey } from './reharm.ts';
 import type { Saved } from './store.ts';
 import { transposeLines } from './transpose.ts';
 
@@ -54,7 +54,7 @@ export function mashUp(
             theirs,
             (other.edits ?? []).filter((e) => !e.occ),
         );
-        const was = sheetKey(other.key, theirs, other.capo);
+        const was = writtenKey(other, theirs);
         const n = key && was ? keyDistance(was, key) : 0;
         const moved = transposeLines(own, n, key ? usesFlats(key, 0) : false);
         // a heading reads back only up to 40 characters

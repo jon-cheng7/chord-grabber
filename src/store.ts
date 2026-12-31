@@ -66,6 +66,7 @@ export function save(source: SongSource): Saved {
         ...source,
         id,
         added: Date.now(),
+        own: source.own ?? old?.own,
         shift: old?.shift,
         fret: old?.fret,
         edits: old?.edits,
@@ -95,6 +96,16 @@ export function setShift(id: string, shift: number): void {
     write(
         SONGS,
         songs().map((s) => (s.id === id ? { ...s, shift } : s)),
+    );
+}
+
+/** the key it's written in, by hand; null to trust the chords again */
+export function setOwn(id: string, own: string | null): void {
+    write(
+        SONGS,
+        songs().map((s) =>
+            s.id === id ? { ...s, own: own ?? undefined } : s,
+        ),
     );
 }
 

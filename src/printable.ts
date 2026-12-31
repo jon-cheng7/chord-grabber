@@ -6,7 +6,7 @@ import type { Edit } from './edits.ts';
 import { shiftKey, usesFlats } from './music/theory.ts';
 import { parseSheet, type Line } from './parse.ts';
 import type { Printable } from './print.ts';
-import { sheetKey } from './reharm.ts';
+import { writtenKey } from './reharm.ts';
 import { renderSheet } from './render.ts';
 import type { Saved } from './store.ts';
 import { numberLines, simplifyLines, transposeLines } from './transpose.ts';
@@ -37,7 +37,7 @@ export function asInSet(s: Saved, entry: { shift: number; arrangement?: string[]
 
 export function printable(s: Saved, o: PrintAs): Printable {
     const lines = parseSheet(s.sheet);
-    const written = sheetKey(s.key, lines, s.capo);
+    const written = writtenKey(s, lines);
     const look = o.shift - o.capo;
     const sections = findSections(lines);
     const arrangeable = sections.library.length >= 2;

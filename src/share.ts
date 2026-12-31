@@ -25,6 +25,7 @@ const sourceOf = (o: Partial<SongSource>, fallback: string): SongSource => ({
     capo: typeof o.capo === 'number' ? o.capo : null,
     sheet: String(o.sheet ?? ''),
     url: typeof o.url === 'string' ? o.url : null,
+    ...(typeof o.own === 'string' && { own: o.own }),
 });
 
 async function squeeze(text: string): Promise<string> {
@@ -87,7 +88,7 @@ export async function makeLink(
     mashup: readonly string[] | null = null,
     groove: Groove | null = null,
 ): Promise<string> {
-    const { title, artist, key, capo, sheet, url } = song;
+    const { title, artist, key, capo, sheet, url, own } = song;
     const data = await squeeze(
         JSON.stringify({
             title,
@@ -96,6 +97,7 @@ export async function makeLink(
             capo,
             sheet,
             url,
+            ...(own && { own }),
             shift,
             fret,
             edits,
@@ -139,6 +141,7 @@ export async function makeSetLink(
             capo: s.capo,
             sheet: s.sheet,
             url: s.url,
+            ...(s.own && { own: s.own }),
             edits: s.edits ?? [],
             arrangement: s.arrangement ?? null,
             fret: s.fret ?? null,

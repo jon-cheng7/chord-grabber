@@ -816,6 +816,15 @@ textarea {
     background: var(--cg-accent);
 }
 
+/* the way to say the guessed key is wrong, under the keys */
+.cg-key-wide {
+    grid-column: 1 / -1;
+    min-height: 2.25rem;
+    color: var(--cg-muted);
+    font-size: 0.7rem;
+    letter-spacing: 0.12em;
+}
+
 /* Song menus: small cards under the bar */
 
 .cg-pop {

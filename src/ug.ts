@@ -8,6 +8,8 @@ export interface SongSource {
     /** sheet text, UG [ch] markup or plain chords-over-lyrics */
     sheet: string;
     url: string | null;
+    /** the key the reader says the chords are written in, over the guess from them */
+    own?: string;
 }
 
 const ENTITIES: Record<string, string> = {

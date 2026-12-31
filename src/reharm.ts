@@ -14,6 +14,7 @@ import {
 } from './engine/index.ts';
 import { isChord } from './music/chord.ts';
 import type { Line, Piece } from './parse.ts';
+import type { SongSource } from './ug.ts';
 import type { View } from './view.ts';
 
 /** every chord of a sheet as written, bar notation included: enough to find its key */
@@ -49,6 +50,12 @@ export const sheetKey = (
     lines: readonly Line[],
     capo: number | null = null,
 ): string | null => songKey(said, sheetSlots(lines), capo);
+
+/** a song's written key: the reader's, when they've set it */
+export const writtenKey = (
+    s: Pick<SongSource, 'key' | 'capo' | 'own'>,
+    lines: readonly Line[],
+): string | null => s.own ?? sheetKey(s.key, lines, s.capo);
 
 export interface SheetHarmony {
     engine: Engine;

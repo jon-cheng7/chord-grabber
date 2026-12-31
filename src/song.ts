@@ -54,7 +54,7 @@ import {
     passingGaps,
     say,
     sheetHarmony,
-    sheetKey,
+    writtenKey,
     type Gap,
     type SheetHarmony,
 } from './reharm.ts';
@@ -83,6 +83,7 @@ import {
     setEdits,
     setEntryShift,
     setFret,
+    setOwn,
     setGroove as keepGroove,
     updateSheet,
     setPref,
@@ -203,7 +204,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
 
     const lines = parseSheet(s.sheet);
     // the key as written, never as heard with a capo
-    const written = sheetKey(s.key, lines, s.capo);
+    const written = writtenKey(s, lines);
     // opened from a set: the key is that entry's own, the rest the song's
     const inSet = place ? entryAt(place.set, place.at, s.id) : null;
     // shift is the key as heard, the capo what it adds to the shapes drawn
@@ -656,7 +657,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                     const other = song(id);
                     // a mashup is a song of its own: never borrowed into another
                     if (!other || other.mashup) return [];
-                    const k = sheetKey(other.key, parseSheet(other.sheet), other.capo);
+                    const k = writtenKey(other, parseSheet(other.sheet));
                     return [{ id, title: other.title, key: k }];
                 }),
             sectionsOf: (id) => {
@@ -711,6 +712,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         '',
         () => {
             if (!written) return;
+            fixing = false;
             if (picker.hidden) fillPicker(true);
             only(picker);
             if (picker.hidden) slideOpen(picker);
@@ -742,9 +744,35 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
     // every key, chromatic from C, original marked
     const picker = el('div', 'cg-keys');
     picker.hidden = true;
+    // the guess from the chords can be wrong: say which key it's really in
+    let fixing = false;
+    /** the key as it reads now, said to be another: every chord stays put */
+    const fixKey = (name: string | null): void => {
+        setOwn(s.id, name && shiftKey(name, -shift));
+        const fresh = song(s.id);
+        if (fresh) renderSong(app, fresh, place);
+        toast(name ? `Key set to ${name}` : 'Key guessed from the chords');
+    };
     const fillPicker = (force = false): void => {
         if (!written || (picker.hidden && !force)) return;
         const minorKey = /m$/.test(shiftKey(written, 0));
+        const now = shiftKey(written, shift);
+        const wide = (text: string, pick: () => void): HTMLButtonElement =>
+            button(text, pick, 'cg-key cg-key-wide');
+        if (fixing) {
+            picker.replaceChildren(
+                ...['C', 'Cm'].flatMap((home) =>
+                    Array.from({ length: 12 }, (_, i) => {
+                        const name = shiftKey(home, i);
+                        const pick = button(name, () => fixKey(name), 'cg-key');
+                        if (name === now) pick.classList.add('cg-key-on');
+                        return pick;
+                    }),
+                ),
+                ...(s.own ? [wide('GUESS FROM THE CHORDS', () => fixKey(null))] : []),
+            );
+            return;
+        }
         picker.replaceChildren(
             ...Array.from({ length: 12 }, (_, i) => {
                 const name = shiftKey(minorKey ? 'Cm' : 'C', i);
@@ -761,6 +789,10 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
                 if (to === 0) pick.classList.add('cg-key-home');
                 if ((to - shift) % 12 === 0) pick.classList.add('cg-key-on');
                 return pick;
+            }),
+            wide(`NOT IN ${now}?`, () => {
+                fixing = true;
+                fillPicker();
             }),
         );
     };
@@ -971,7 +1003,7 @@ export function renderSong(app: HTMLElement, s: Saved, place?: Place): void {
         const e = inSet.set.entries[at];
         const other = e ? song(e.song) : null;
         if (!e || !other) return null;
-        const k = sheetKey(other.key, parseSheet(other.sheet), other.capo);
+        const k = writtenKey(other, parseSheet(other.sheet));
         return { s: other, at, key: k ? shiftKey(k, e.shift) : null };
     };
     const goSong = (by: number): void => {

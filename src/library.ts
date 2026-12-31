@@ -7,7 +7,7 @@ import { parseSheet } from './parse.ts';
 import { openPop, popover } from './pop.ts';
 import { printSet } from './print.ts';
 import { asInSet, printable } from './printable.ts';
-import { sheetKey } from './reharm.ts';
+import { writtenKey } from './reharm.ts';
 import { makeSetLink, sendLink } from './share.ts';
 import { sortable } from './sort.ts';
 import {
@@ -56,10 +56,10 @@ const plural = (n: number, word: string): string =>
 // keys take a parse each; null when the sheet doesn't say
 const keys = new Map<string, string | null>();
 const written = (s: Saved): string | null => {
-    let k = keys.get(s.id);
+    let k = keys.get(`${s.id}|${s.own}`);
     if (k === undefined) {
-        k = sheetKey(s.key, parseSheet(s.sheet), s.capo);
-        keys.set(s.id, k);
+        k = writtenKey(s, parseSheet(s.sheet));
+        keys.set(`${s.id}|${s.own}`, k);
     }
     return k;
 };

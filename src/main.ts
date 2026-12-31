@@ -155,8 +155,8 @@ function route(): void {
             const before = new Set([...songs().map((x) => x.id), ...sets().map((x) => x.id)]);
             const ids = got.songs.map((x) => {
                 // only the song itself: the rest is checked on its way in
-                const { title, artist, key, capo, sheet, url } = x;
-                const saved = save({ title, artist, key, capo, sheet, url });
+                const { title, artist, key, capo, sheet, url, own } = x;
+                const saved = save({ title, artist, key, capo, sheet, url, own });
                 setEdits(saved.id, x.edits);
                 setArrangement(saved.id, x.arrangement);
                 if (x.fret !== null) setFret(saved.id, x.fret);

@@ -109,6 +109,7 @@ function readSong(v: unknown): Saved | null {
         capo: typeof o.capo === 'number' ? o.capo : null,
         sheet,
         url: text(o.url),
+        own: text(o.own) ?? undefined,
         shift: typeof o.shift === 'number' ? o.shift : undefined,
         fret: typeof o.fret === 'number' ? o.fret : undefined,
         groove: readGroove(o.groove),
