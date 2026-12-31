@@ -138,7 +138,14 @@ writeFileSync(
         {
             name: 'Charts',
             short_name: 'Charts',
+            id: '/',
             start_url: '/',
+            // installed on Android, Charts is in the share menu; a shared page comes as /?share-url=…
+            share_target: {
+                action: '/',
+                method: 'GET',
+                params: { title: 'share-title', text: 'share-text', url: 'share-url' },
+            },
             display: 'standalone',
             background_color: BG,
             theme_color: BG,

@@ -278,6 +278,36 @@ function route(): void {
     showHome();
 }
 
+/**
+ * a page shared to Charts on Android, as /?share-url=…: its address, as the app sharing put it (some put it in the
+ * text, after the title), fetched by the server and opened as a song. False when nothing was shared
+ */
+function takeShared(): boolean {
+    const q = new URLSearchParams(location.search);
+    if (!['share-url', 'share-text', 'share-title'].some((k) => q.has(k))) return false;
+    history.replaceState(null, '', location.pathname);
+    const said = [q.get('share-url'), q.get('share-text'), q.get('share-title')].join(' ');
+    const url = /https?:\/\/\S+/.exec(said)?.[0];
+    if (!url) {
+        showHome('That share had no web address in it. Share the chord page itself.');
+        return true;
+    }
+    markConnected();
+    if (app) {
+        app.dataset.view = 'load';
+        renderReceiving(app);
+    }
+    void fetch(`/api/page?url=${encodeURIComponent(url)}`)
+        .then(async (res) => {
+            if (!res.ok) throw new Error(await res.text());
+            const source = fromPages('', await res.text(), res.headers.get('x-page-url') ?? url);
+            if (source) open(source);
+            else showHome('Couldn’t find a chord sheet on that page.');
+        })
+        .catch(() => showHome('Couldn’t fetch that page. Try again, or paste the sheet by hand.'));
+    return true;
+}
+
 window.addEventListener('hashchange', route);
 // the common words mend sheets split for their chords: a moment's wait for them, else the sheet again once they're in
 let routed = false;
@@ -285,7 +315,8 @@ const words = loadWords().catch(() => undefined);
 void words.then(() => {
     if (routed && location.hash.startsWith('#song=')) route();
 });
+const sharing = takeShared();
 void Promise.race([words, new Promise((r) => setTimeout(r, 600))]).then(() => {
     routed = true;
-    route();
+    if (!sharing) route();
 });

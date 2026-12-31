@@ -64,11 +64,11 @@ function hero(): HTMLElement {
     return section;
 }
 
-function steps(items: [string, string][]): HTMLElement {
+function steps(items: [string, string][], from = 1): HTMLElement {
     const list = el('ol', 'cg-steps');
     items.forEach(([title, detail], i) => {
         const li = el('li', 'cg-step');
-        li.append(el('span', 'cg-step-n', String(i + 1)));
+        li.append(el('span', 'cg-step-n', String(i + from)));
         const body = el('div', 'cg-step-body');
         body.append(el('strong', 'cg-step-title', title));
         if (detail) body.append(el('span', 'cg-step-detail', detail));
@@ -151,16 +151,75 @@ function ready(): HTMLElement {
     return card;
 }
 
+/** the code copied, for a bookmark made by hand */
+function copyCode(primary = false): HTMLButtonElement {
+    const copy = button('COPY CODE', () => {
+        const code = bookmarkletHref();
+        // the clipboard API is only on https and localhost; a selected box copies anywhere
+        const old = (): boolean => {
+            const box = el('textarea', '');
+            box.value = code;
+            box.setAttribute('readonly', '');
+            box.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+            document.body.append(box);
+            box.select();
+            box.setSelectionRange(0, code.length);
+            const done = document.execCommand('copy');
+            box.remove();
+            return done;
+        };
+        const said = (done: boolean): void => {
+            copy.textContent = done ? 'COPIED' : 'COPY FAILED';
+        };
+        if (navigator.clipboard?.writeText) void navigator.clipboard.writeText(code).then(() => said(true), () => said(old()));
+        else said(old());
+    });
+    if (primary) copy.classList.add('cg-btn-primary');
+    return copy;
+}
+
+/** Chrome's own install offer, kept for the INSTALL button; null until Chrome makes it, or once used */
+let offer: (Event & { prompt: () => Promise<void> }) | null = null;
+addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    offer = e as typeof offer;
+    document.querySelector<HTMLElement>('.cg-install')?.removeAttribute('hidden');
+});
+
+const installed = (): boolean => matchMedia('(display-mode: standalone)').matches;
+
+/** Android: Charts installed as an app is in the share menu; a shared page comes here by its address */
 function android(): HTMLElement {
-    const card = el('section', 'cg-card cg-unsupported');
-    card.append(el('span', 'cg-badge cg-badge-muted', 'NOT SUPPORTED YET'));
-    card.append(el('h2', 'cg-card-title', 'Android isn’t supported'));
+    const card = el('section', installed() || connected() ? 'cg-card' : 'cg-card cg-setup');
+    if (installed() || connected()) {
+        const head = el('div', 'cg-ready-head');
+        head.append(el('span', 'cg-dot'), el('span', 'cg-label', installed() ? 'INSTALLED' : 'SHARE CONNECTED'));
+        card.append(head);
+    } else {
+        card.append(el('span', 'cg-badge', 'REQUIRED · ONE-TIME SETUP'));
+        card.append(el('h2', 'cg-card-title', 'Install Charts'));
+        card.append(
+            el(
+                'p',
+                'cg-card-text',
+                'Installed, Charts is in your phone’s Share menu. Share a chord page to it and the song opens here.',
+            ),
+        );
+        const install = button('INSTALL', () => {
+            void offer?.prompt();
+            offer = null;
+            install.hidden = true;
+        }, 'cg-btn cg-btn-primary cg-install');
+        install.hidden = !offer;
+        card.append(steps([['Install it', 'Tap INSTALL, or in Chrome: ⋮ → Add to Home screen → Install.']]), install);
+        card.append(el('h3', 'cg-label', 'THEN, EVERY TIME'));
+    }
     card.append(
-        el(
-            'p',
-            'cg-card-text',
-            'Songs get here through an iPhone Shortcut, and Android has no equivalent built in. You can still paste a sheet by hand below.',
-        ),
+        steps([
+            ['Open the song’s chord page', 'In Chrome, or the Ultimate Guitar app.'],
+            ['Share it to Charts', 'Share → Charts. It may be under More the first time.'],
+            ['It opens here', 'The page is fetched for you, then the song loads.'],
+        ]),
     );
     return card;
 }
@@ -276,13 +335,7 @@ function copyFallback(): HTMLElement {
             ['Paste the code as its URL', ''],
         ]),
     );
-    const copy = button('COPY CODE', () => {
-        void navigator.clipboard
-            .writeText(bookmarkletHref())
-            .then(() => (copy.textContent = 'COPIED'))
-            .catch(() => (copy.textContent = 'COPY FAILED'));
-    });
-    box.append(copy);
+    box.append(copyCode());
     return box;
 }
 
@@ -328,7 +381,7 @@ export function renderHome(
     if (notice) root.append(el('p', 'cg-notice', notice));
     if (IOS) root.append(connected() ? ready() : setup());
     else root.append(ANDROID ? android() : computer());
-    root.append(paste(actions, !IOS));
+    root.append(paste(actions, !IOS && !ANDROID));
     root.append(library(fresh));
     smoothDetails(root);
 }

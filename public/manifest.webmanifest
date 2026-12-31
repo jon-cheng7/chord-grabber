@@ -1,7 +1,17 @@
 {
     "name": "Charts",
     "short_name": "Charts",
+    "id": "/",
     "start_url": "/",
+    "share_target": {
+        "action": "/",
+        "method": "GET",
+        "params": {
+            "title": "share-title",
+            "text": "share-text",
+            "url": "share-url"
+        }
+    },
     "display": "standalone",
     "background_color": "#0a0a0a",
     "theme_color": "#0a0a0a",

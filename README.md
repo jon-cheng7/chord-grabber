@@ -2,10 +2,11 @@
 
 Chord sheets re-rendered for a phone: chords over lyrics that wrap without losing their place. Built to sit in the Code lab on joncheng.ca.
 
-Songs come in three ways, all ending up on this site:
+Songs come in these ways, all ending up on this site:
 
 - **iPhone Shortcut** (the main way in): share a chord page to the Shortcut. It fetches the page on the phone, copies it and opens this site on a LOAD SONG screen. Nothing passes through a server.
 - **Bookmarklet** (computers): drag the button on the home page to the bookmarks bar, then click it on a chord page. It takes the page as it stands plus a fresh copy from the server, opens this site in a new tab and passes them over with `postMessage`. If the page cuts the new tab off from its opener, the song is also on the clipboard and the tab shows LOAD SONG.
+- **Android Share**: installed from Chrome (INSTALL on the home page, or ⋮ → Add to Home screen), Charts is in Android's Share menu (the manifest's `share_target`). Android shares only the page's address, so `api/page.ts`, a Vercel function, fetches the page (only for Charts' own pages, only public https pages) and it opens as a song. Unlike the iPhone way, the page passes through the server.
 - **Paste** a chord sheet by hand (plain chords-over-lyrics, or Ultimate Guitar `[ch]` markup).
 - **Paste** a whole page's HTML works too.
 - **Saved**: every song opened is kept on the device (localStorage), newest first.
@@ -92,6 +93,7 @@ src/qr.ts        a QR code as an SVG, by hand
 src/words.ts     words split for their chords made whole, with src/word-list.ts; `pnpm words` remakes the list
 src/groove.ts    playing's patterns: each chord looped in tempo until the next tap
 scripts/icons.ts the app's icon (a chord box, C major's fingers in green) for the tab, bookmarks and home screens, with the manifest, into public/; `pnpm icons`
+api/page.ts      a chord page fetched for Android's Share, which sends only its address
 api/share.ts     short share links: a Vercel function keeping each share 90 days in Upstash Redis
 remote/worker.ts the remote's go-between: a Cloudflare Worker, a room per slideshow; `pnpm remote` deploys it
 ```
